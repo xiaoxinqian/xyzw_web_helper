@@ -4,6 +4,7 @@
  */
 
 import { $CacheManager } from "@/stores/cache";
+import { onBgTick } from "./bgTicker.js";
 import { g_utils } from "./bonProtocol.js";
 import { sleep } from "./helperTaskRunner.js";
 import { gameLogger, wsLogger } from "./logger.js";
@@ -495,6 +496,10 @@ export class XyzwWebSocketClient {
     this.sendQueueTimer = null;
     this.heartbeatTimer = null;
     this.heartbeatStartTimer = null;
+    /** 后台兜底：Worker tick 的回调取消函数 */
+    this.offBgHeartbeat = null;
+    /** 上次心跳时间，用于判断后台是否漏发 */
+    this.lastHeartbeatAt = 0;
     this.reconnectTimer = null;
     this.reconnectResetTimer = null;
     this.dialogResetTimer = null;
@@ -973,6 +978,7 @@ export class XyzwWebSocketClient {
 
   /** 发送心跳 */
   sendHeartbeat() {
+    this.lastHeartbeatAt = Date.now();
     wsLogger.verbose("发送心跳消息");
     this.send("heart_beat", {}, { respKey: "_sys/ack" });
   }
@@ -1003,6 +1009,8 @@ export class XyzwWebSocketClient {
   _setupHeartbeat() {
     // 延迟3秒后开始发送第一个心跳，避免连接刚建立就发送
     const socket = this.socket;
+    // 以本次连接为基准，后台兜底不会抢在首个心跳之前发
+    this.lastHeartbeatAt = Date.now();
     const heartbeatTimer = setTimeout(() => {
       if (this.heartbeatStartTimer !== heartbeatTimer) return;
       this.heartbeatStartTimer = null;
@@ -1029,6 +1037,17 @@ export class XyzwWebSocketClient {
         wsLogger.warn("心跳检查失败: 连接状态异常");
       }
     }, this.heartbeatInterval);
+
+    // 后台兜底：浏览器切到后台时上面的 setInterval 会被压到每分钟一次，
+    // 由 Worker 每 1 秒 tick 一次来补发，保证心跳不断、不会被服务端踢线。
+    if (this.offBgHeartbeat) this.offBgHeartbeat();
+    this.offBgHeartbeat = onBgTick(() => {
+      if (this.socket !== socket || !this.connected) return;
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - this.lastHeartbeatAt < this.heartbeatInterval) return;
+      wsLogger.debug("后台兜底心跳");
+      this.sendHeartbeat();
+    });
   }
 
   /** 队列处理循环 */
@@ -1421,6 +1440,10 @@ export class XyzwWebSocketClient {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+    if (this.offBgHeartbeat) {
+      this.offBgHeartbeat();
+      this.offBgHeartbeat = null;
     }
     if (this.sendQueueTimer) {
       clearInterval(this.sendQueueTimer);
