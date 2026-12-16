@@ -1,6 +1,6 @@
 /**
  * XYZW WebSocket 客户端
- * 基于 readable-xyzw-ws.js 重构，适配本项目架构
+ * 基于项目协议与命令体系实现，适配当前应用架构
  */
 
 import { $CacheManager } from "@/stores/cache";
