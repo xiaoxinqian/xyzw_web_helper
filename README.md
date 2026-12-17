@@ -45,6 +45,12 @@
 - **WebSocket调试**：实时WebSocket连接和消息调试
 - **协议验证**：游戏协议消息格式验证工具
 
+### 💾 备份与恢复
+- **一键全量备份**：账号 Token、BIN 登录凭据及所有本地配置导出为单个 JSON 文件
+- **跨浏览器 / 跨设备迁移**：数据按源隔离，换浏览器或设备后可用备份文件完整还原
+- **两种恢复模式**：覆盖模式先清空再写入；合并模式只补充本地不存在的条目
+- **恢复失败保护**：写入前先快照；发生错误时会尝试恢复原数据，并在回滚失败时报告错误
+
 ### 🎨 主题系统
 - **智能主题切换**：支持深浅主题无缝切换，自动适应系统主题偏好
 - **实时响应**：主题切换立即生效，无需刷新页面
@@ -95,13 +101,16 @@ src/
 │   ├── bonProtocol.js     # BON协议实现
 │   ├── xyzwWebSocket.js   # WebSocket客户端
 │   ├── gameCommands.js    # 游戏命令封装
+│   ├── fullBackup.js      # 全量备份/恢复
 │   └── wsAgent.js         # 连接代理
 │
 ├── 📱 views/               # 主要页面
-│   ├── TokenImport.vue    # Token导入管理
+│   ├── TokenImport/       # Token导入管理
+│   │   └── TokenImport.vue
 │   ├── Dashboard.vue      # 主控制台
 │   ├── DailyTasks.vue     # 日常任务
 │   ├── GameFeatures.vue   # 游戏功能
+│   ├── BackupRestore.vue  # 备份恢复
 │   └── Profile.vue        # 用户设置
 │
 └── 🧩 components/         # 可复用组件
@@ -179,61 +188,6 @@ Cloudflare Pages 会自动识别 `dist/_worker.js` 并启用 Advanced Mode，无
 
 > 注意：`npm run preview` 仅提供静态文件预览，无法执行 `worker.js` 中的代理逻辑。请使用 `wrangler` 进行全功能预览。
 
-### 部署TokenURL获取服务 (Python)
-
-本项目提供了一个基于 Python Flask 的配套后端服务，用于管理游戏 bin 文件并提供 Token 获取接口。
-
-**主要功能：**
-*   **多用户管理**：支持用户注册、登录、注销，每个用户拥有独立的文件存储空间。
-*   **Web 管理界面**：可视化管理 bin 文件，支持批量上传、删除。
-*   **安全认证**：内置登录认证机制，保护接口安全。
-*   **专属 Token**：为每个用户生成唯一的 Token，用于构建安全的访问链接。
-
-#### 1. 环境准备
-
-确保服务器安装了 Python 3.x，并安装依赖：
-
-```bash
-cd server
-pip install -r requirements.txt
-```
-
-#### 2. 配置
-
-服务启动时会自动检查 `server/config.json`，如果不存在则创建默认配置（包含默认管理员账号）。
-
-> **注意**：默认管理员账号为 `admin`，密码为 `admin123`。建议首次登录后修改密码或创建新账号。
-
-#### 3. 启动服务
-
-```bash
-python app.py
-```
-
-服务将在 `0.0.0.0:5000` 启动。
-
-#### 4. 使用方式
-
-1.  **注册/登录**：
-    访问 `http://<你的服务器IP>:5000`。
-    *   默认管理员：`admin` / `admin123`
-    *   普通用户：点击“注册新账号”创建自己的账号。
-
-2.  **上传 bin 文件**：
-    登录后，点击“上传”按钮，选择一个或多个 `.bin` 文件进行上传。文件将存储在您的专属目录下。
-
-3.  **获取 Token URL**：
-    上传成功后，列表中会显示每个文件的 Token URL。点击“复制完整链接”按钮。
-
-    URL 格式示例（包含用户专属 Token）：
-    ```
-    http://<你的服务器IP>:5000/<UserToken>/<bin文件名>/<base64编码>
-    ```
-
-4.  **账号管理**：
-    *   **修改密码**：点击“修改密码”按钮，在弹出的窗口中输入新密码进行修改。
-    *   **注销账号**：普通用户可以点击“注销账号”来永久删除账号及所有数据。管理员账号不可注销。
-
 ---
 
 ## 📖 使用指南
@@ -268,6 +222,8 @@ python app.py
 支持通过bin文件或多行输入同时导入多个Token。
 
 支持伏羲bin文件格式的Token批量导入。
+
+已有 Android 游戏备份的用户可以用[离线转换脚本](tools/android-backup/README.md)从 ZIP 或已解压目录生成 BIN。多账号备份会为每个账号分别生成一个文件。
 
 #### 导入步骤
 1. 进入 **Token管理** 页面
@@ -333,6 +289,27 @@ const { isDark, toggleTheme } = useTheme()
 - 职业和技能信息
 - 服务器状态监控
 - 在线时长统计
+
+### 6. 备份与恢复
+
+数据存放在浏览器本地（localStorage + IndexedDB）且按源隔离，换浏览器或设备后不会自动带过去，需要用备份文件迁移。
+
+**备份内容**：localStorage 的全部业务配置，加上 IndexedDB 的 `xyzw_token_db`（账号记录）与 `xyzw`（BIN 登录凭据）。`bin_data_*`、`ws_connection_*` 等可再生或瞬时数据不包含在内。
+
+**入口**：导航栏「备份恢复」、个人设置页「数据导出」，均下载 `xyzw_full_backup_YYYY-MM-DD.json`；Token 导入弹窗的「导入配置」只负责导入。
+
+**恢复模式**：
+
+- **覆盖**：先清空本地数据再写入，结果与备份时一致
+- **合并**：只补充本地不存在的条目，`gameTokens`、`tokenGroups` 按 `id` 求并集
+
+写入前先快照；发生错误时会尝试恢复原数据，并在回滚失败时报告错误。恢复完成后页面自动刷新。
+
+**「导入配置」可识别三种 JSON**：
+
+1. 全量备份文件（含 `localStorage` 与 `indexedDB` 字段），可选覆盖或合并
+2. 批量日常导出配置（含 `version`、`tokens`、`scheduledTasks`）
+3. 纯 Token 导出文件（仅 `tokens` 数组）
 
 ---
 

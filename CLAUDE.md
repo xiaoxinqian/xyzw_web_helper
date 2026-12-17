@@ -268,7 +268,6 @@ src/
 │   ├── wsAgent.js                # WebSocket connection management
 │   ├── tokenDb.js                # IndexedDB operations for tokens
 │   ├── logger.js                 # Logging utilities (wsLogger, gameLogger, tokenLogger)
-│   ├── readable-xyzw-ws.js       # Reference WebSocket implementation
 │   ├── connectionPoolManager.js  # Connection pool coordination
 │   ├── taskQueueManager.js       # Task queue management
 │   └── connectionHealthMonitor.js # Connection health checks
