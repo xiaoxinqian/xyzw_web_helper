@@ -787,6 +787,7 @@ export const useTokenStore = defineStore("tokens", () => {
     tokenId: string,
     base64Token: string,
     customWsUrl = null,
+    expectedConnection?: Partial<WebSocketConnection> | null,
   ) => {
     wsLogger.info(`开始创建连接: ${tokenId}`);
 
@@ -799,6 +800,13 @@ export const useTokenStore = defineStore("tokens", () => {
     }
 
     try {
+      if (
+        expectedConnection !== undefined &&
+        (wsConnections.value[tokenId] ?? null) !== expectedConnection
+      ) {
+        releaseConnectionLock(tokenId, "connect");
+        return null;
+      }
       // 2. 检查跨标签页连接状态
       const crossTabState = checkCrossTabConnection(tokenId);
       if (crossTabState) {
@@ -817,7 +825,7 @@ export const useTokenStore = defineStore("tokens", () => {
       // 4. 如果存在现有连接，先优雅关闭
       if (wsConnections.value[tokenId]) {
         wsLogger.debug(`优雅关闭现有连接: ${tokenId}`);
-        await closeWebSocketConnectionAsync(tokenId);
+        await closeWebSocketConnectionAsync(tokenId, true);
       }
 
       // 5. 解析token
@@ -977,9 +985,15 @@ export const useTokenStore = defineStore("tokens", () => {
   /**
    * Close the current transport before replacing its connection record.
    * @param {string} tokenId Account connection to close.
+   * @param {boolean} replacing Whether the caller holds the next connection lock.
+   * @param {object} [expected] Close only this connection if supplied.
    * @returns {Promise<void>} Resolves after transport closure or the five-second limit.
    */
-  const closeWebSocketConnectionAsync = async (tokenId: string) => {
+  const closeWebSocketConnectionAsync = async (
+    tokenId: string,
+    replacing = false,
+    expected?: Partial<WebSocketConnection>,
+  ) => {
     const lockAcquired = await acquireConnectionLock(tokenId, "disconnect");
     if (!lockAcquired) {
       wsLogger.warn(`无法获取断开连接锁: ${tokenId}`);
@@ -988,11 +1002,15 @@ export const useTokenStore = defineStore("tokens", () => {
 
     try {
       const connection = wsConnections.value[tokenId];
+      if (expected && connection !== expected) return;
       clearLoginTimer(connection);
       if (connection && connection.client) {
         wsLogger.debug(`开始优雅关闭连接: ${tokenId}`);
 
+        if (!replacing && connection.status === "connecting")
+          releaseConnectionLock(tokenId, "connect");
         connection.status = "disconnecting";
+        connection.authenticated = false;
         updateCrossTabConnectionState(tokenId, "disconnecting");
 
         // disconnect() clears client.socket immediately, before the native close event.
@@ -1032,10 +1050,15 @@ export const useTokenStore = defineStore("tokens", () => {
   };
 
   // 同步版本的关闭连接（保持向后兼容）
-  const closeWebSocketConnection = (tokenId: string) => {
-    closeWebSocketConnectionAsync(tokenId).catch((error) => {
-      wsLogger.error(`关闭连接异步操作失败 [${tokenId}]:`, error);
-    });
+  const closeWebSocketConnection = (
+    tokenId: string,
+    expected?: Partial<WebSocketConnection>,
+  ) => {
+    return closeWebSocketConnectionAsync(tokenId, false, expected).catch(
+      (error) => {
+        wsLogger.error(`关闭连接异步操作失败 [${tokenId}]:`, error);
+      },
+    );
   };
 
   const getWebSocketStatus = (tokenId: string) => {
