@@ -178,17 +178,15 @@ test("failed config reads can be retried and unsafe versions are rejected", asyn
   );
 });
 
-test("missing server configuration falls back to the official latest version", async () => {
+test("task configuration uses the official CDN version instead of the server bundle version", async () => {
   const requestedUrls = [];
   const store = {
     async sendMessageWithPromise() {
-      return { dataBundleVer: "missing-server-version" };
+      assert.fail("task configuration version must come from the official CDN");
     },
   };
   const fetchConfig = async (url) => {
     requestedUrls.push(url);
-    if (url.includes("missing-server-version"))
-      return { ok: false, status: 404 };
     if (url.endsWith("/data/version.json"))
       return {
         ok: true,
@@ -200,7 +198,6 @@ test("missing server configuration falls back to the official latest version", a
   const config = await loadDailyTaskConfig(store, "a", fetchConfig);
   assert.equal(config.tasks.length, 3);
   assert.deepEqual(requestedUrls, [
-    "https://xxz-xyzw-res.hortorgames.com/data/missing-server-version/config.json",
     "https://xxz-xyzw-res.hortorgames.com/data/version.json",
     "https://xxz-xyzw-res.hortorgames.com/data/latest-version/config.json",
   ]);
