@@ -1506,13 +1506,17 @@
             </div>
           </div>
 
-          <!-- 赠送数量 -->
+          <!-- 赠送全部 -->
           <div class="setting-item">
+            <n-checkbox v-model:checked="giftAll">赠送全部残卷</n-checkbox>
+          </div>
+          <!-- 赠送数量 -->
+          <div class="setting-item" v-if="!giftAll">
             <label class="setting-label">赠送数量</label>
             <n-input-number
               v-model:value="giftQuantity"
               :min="1"
-              :max="1000"
+              :max="9999"
               :step="1"
               placeholder="请输入赠送数量"
             />
@@ -3774,6 +3778,7 @@ const recipientIdError = ref("");
 const recipientInfo = ref(null);
 const isQueryingRecipient = ref(false);
 const giftQuantity = ref(10);
+const giftAll = ref(false); // 赠送全部残卷
 const securityPassword = ref(""); // 安全密码
 // 头像加载状态
 const isAvatarLoading = ref(false);
@@ -6162,6 +6167,7 @@ const createTaskDeps = () => ({
   recipientInfo,
   securityPassword,
   giftQuantity,
+  giftAll,
   // 竞技场相关辅助函数
   pickArenaTargetId,
   getTodayStartSec,

@@ -2,6 +2,7 @@
  * 功法类任务
  * 包含: batchLegacyClaim, batchLegacyGiftSendEnhanced
  */
+import { legacyGiftSendCount } from "./legacyGiftLimit.js";
 
 /**
  * 创建功法类任务执行器
@@ -27,6 +28,7 @@ export function createTasksLegacy(deps) {
     recipientInfo,
     securityPassword,
     giftQuantity,
+    giftAll,
     delayConfig,
   } = deps;
 
@@ -115,6 +117,7 @@ export function createTasksLegacy(deps) {
       quantity: Math.min(giftQuantity.value, 9999) || 0,
       serverName: recipientInfo.value?.serverName || "",
       name: recipientInfo.value?.name || "",
+      giftAll: Boolean(giftAll?.value), // 是否赠送全部残卷
     };
 
     if (!isScheduledTask) {
@@ -123,7 +126,10 @@ export function createTasksLegacy(deps) {
         return;
       }
 
-      if (giftConfig.quantity <= 0 || giftConfig.quantity > 9999) {
+      if (
+        !giftConfig.giftAll &&
+        (giftConfig.quantity <= 0 || giftConfig.quantity > 9999)
+      ) {
         message.error("赠送数量必须在1-9999之间");
         return;
       }
@@ -163,6 +169,20 @@ export function createTasksLegacy(deps) {
               roleInfo?.role?.items?.[giftConfig.itemId]?.quantity,
               9999,
             ) || 0;
+          let sendQuantity = giftConfig.quantity;
+          if (giftConfig.giftAll) {
+            if (legacyFragmentCount === 0) {
+              addLog({
+                time: new Date().toLocaleTimeString(),
+                message: `=== ${token.name} 功法残卷不足，当前拥有: 0 ===`,
+                type: "error",
+              });
+              tokenStatus.value[tokenId] = "failed";
+              totalFailed++;
+              break;
+            }
+            sendQuantity = legacyFragmentCount;
+          }
           if (isScheduledTask) {
             if (legacyFragmentCount === 0) {
               addLog({
@@ -197,13 +217,38 @@ export function createTasksLegacy(deps) {
               totalFailed++;
               break;
             }
-            giftConfig.quantity = legacyFragmentCount;
+            sendQuantity = legacyFragmentCount;
           }
 
-          if (legacyFragmentCount < giftConfig.quantity) {
+          // 每日赠送上限校验：按 VIP、已领取的赠送任务加成与凝神香特权计算
+          const availableGiftCount = await legacyGiftSendCount(
+            tokenStore,
+            tokenId,
+            roleInfo?.role,
+            legacyFragmentCount,
+          );
+          if (availableGiftCount <= 0) {
             addLog({
               time: new Date().toLocaleTimeString(),
-              message: `=== ${token.name} 功法残卷不足，当前拥有: ${legacyFragmentCount}，需要: ${giftConfig.quantity} ===`,
+              message: `=== ${token.name} 今日可赠送数量已用完，跳过赠送 ===`,
+              type: "warning",
+            });
+            tokenStatus.value[tokenId] = "failed";
+            totalFailed++;
+            break;
+          }
+          if (availableGiftCount < sendQuantity) {
+            addLog({
+              time: new Date().toLocaleTimeString(),
+              message: `=== ${token.name} 今日剩余可赠送上限为 ${availableGiftCount}，本次赠送数量已由 ${sendQuantity} 调整为 ${availableGiftCount} ===`,
+              type: "warning",
+            });
+            sendQuantity = availableGiftCount;
+          }
+          if (sendQuantity <= 0 || legacyFragmentCount < sendQuantity) {
+            addLog({
+              time: new Date().toLocaleTimeString(),
+              message: `=== ${token.name} 功法残卷不足，当前拥有: ${legacyFragmentCount}，需要: ${sendQuantity} ===`,
               type: "error",
             });
             tokenStatus.value[tokenId] = "failed";
@@ -248,7 +293,7 @@ export function createTasksLegacy(deps) {
 
           addLog({
             time: new Date().toLocaleTimeString(),
-            message: `${token.name} === 开始赠送功法残卷${giftConfig.quantity}个,目标:[${giftConfig.serverName}] ID:${giftConfig.recipientId} ${giftConfig.name} ===`,
+            message: `${token.name} === 开始赠送功法残卷${sendQuantity}个,目标:[${giftConfig.serverName}] ID:${giftConfig.recipientId} ${giftConfig.name} ===`,
             type: "info",
           });
 
@@ -256,7 +301,7 @@ export function createTasksLegacy(deps) {
             tokenId,
             "legacy_sendgift",
             {
-              itemCnt: giftConfig.quantity,
+              itemCnt: sendQuantity,
               legacyUIds: [],
               targetId: giftConfig.recipientId,
             },
@@ -271,7 +316,7 @@ export function createTasksLegacy(deps) {
 
           addLog({
             time: new Date().toLocaleTimeString(),
-            message: `=== ${token.name} 成功赠送功法残卷${giftConfig.quantity}个给[${giftConfig.serverName}] ID:${giftConfig.recipientId} ${giftConfig.name} ===`,
+            message: `=== ${token.name} 成功赠送功法残卷${sendQuantity}个给[${giftConfig.serverName}] ID:${giftConfig.recipientId} ${giftConfig.name} ===`,
             type: "success",
           });
 
