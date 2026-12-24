@@ -1,8 +1,8 @@
 {
-  "name": "xyzw-token-manager",
+  "name": "web-helper",
   "version": "2.0.0",
   "type": "module",
-  "description": "XYZW游戏Token管理器 - 支持Base64导入和WebSocket连接管理",
+  "description": "Web 自动化 Token 管理器 - 支持Base64导入和WebSocket连接管理",
   "main": "src/main.js",
   "scripts": {
     "testr": "node ./test/roleToken.js",
@@ -63,10 +63,10 @@
     "websocket",
     "base64",
     "game-automation",
-    "xyzw",
+    "web-helper",
     "frontend"
   ],
-  "author": "XYZW Team",
+  "author": "Web Helper Contributors",
   "license": "CC-BY-NC-SA-4.0",
   "packageManager": "pnpm@10.19.0"
 }

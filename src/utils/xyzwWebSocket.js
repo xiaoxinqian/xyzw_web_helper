@@ -1,5 +1,5 @@
 /**
- * XYZW WebSocket 客户端
+ * WebSocket 客户端
  * 基于项目协议与命令体系实现，适配当前应用架构
  */
 
@@ -477,7 +477,7 @@ export function registerDefaultCommands(reg) {
 }
 
 /**
- * XYZW WebSocket 客户端
+ * WebSocket 客户端
  */
 export class XyzwWebSocketClient {
   constructor({ url, utils, heartbeatMs = 5000 }) {

@@ -1,9 +1,9 @@
 {
-  "name": "xyzw-desktop",
+  "name": "web-helper-desktop",
   "version": "2.0.1",
   "private": true,
-  "description": "XYZW 原版网页的独立桌面外壳",
-  "author": "XYZW Team",
+  "description": "Web 管理台的独立桌面外壳",
+  "author": "Web Helper Contributors",
   "license": "CC-BY-NC-SA-4.0",
   "main": "main.cjs",
   "scripts": {

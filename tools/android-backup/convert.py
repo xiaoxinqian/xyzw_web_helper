@@ -1,4 +1,4 @@
-"""将本人的咸鱼之王 Android 备份离线转换为可导入的 BIN 文件。"""
+"""将本人的游戏 Android 备份离线转换为可导入的 BIN 文件。"""
 
 import argparse
 from contextlib import ExitStack, nullcontext

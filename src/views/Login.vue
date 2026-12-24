@@ -5,8 +5,12 @@
       <div class="login-card glass">
         <div class="card-header">
           <div class="brand">
-            <img src="/icons/xiaoyugan.png" alt="XYZW" class="brand-logo" />
-            <h1 class="brand-title">XYZW 游戏管理系统</h1>
+            <img
+              src="/icons/xiaoyugan.png"
+              alt="Web Helper"
+              class="brand-logo"
+            />
+            <h1 class="brand-title">Web Helper 管理台</h1>
           </div>
           <p class="welcome-text">欢迎回来，请登录您的账户</p>
         </div>
@@ -118,7 +122,7 @@
       <!-- 功能展示 -->
       <div class="features-showcase">
         <div class="showcase-header">
-          <h2>为什么选择 XYZW？</h2>
+          <h2>为什么选择 Web Helper？</h2>
           <p>专业的游戏管理平台，让游戏变得更轻松</p>
         </div>
 

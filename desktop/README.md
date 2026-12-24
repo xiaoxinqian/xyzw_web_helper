@@ -55,8 +55,8 @@ npm --prefix desktop run smoke  # 真实 Electron 页面与存储冒烟测试
 固定端口保证 localStorage/IndexedDB 来源不变；端口被占用时明确报错，不自动换端口。
 本地存储与原版浏览器数据独立，已有 Token 需重新导入。数据及 `startup.log` 位于：
 
-- Windows：`%APPDATA%\XYZW-Desktop-HTTP`
-- macOS：`~/Library/Application Support/XYZW-Desktop-HTTP`
+- Windows：`%APPDATA%\WebHelper-Desktop-HTTP`
+- macOS：`~/Library/Application Support/WebHelper-Desktop-HTTP`
 
 日志不记录 Token、请求 URL、请求体或响应内容。`.work/`、`web/`、`proxies.cjs`、
 `node_modules/` 和 `release/` 均为可再生成的本地产物，由本目录 `.gitignore` 排除。

@@ -5,8 +5,12 @@
       <div class="container">
         <div class="nav-content">
           <div class="nav-brand">
-            <img src="/icons/xiaoyugan.png" alt="XYZW" class="brand-logo" />
-            <span class="brand-text">XYZW 游戏管理系统</span>
+            <img
+              src="/icons/xiaoyugan.png"
+              alt="Web Helper"
+              class="brand-logo"
+            />
+            <span class="brand-text">Web Helper 管理台</span>
           </div>
 
           <div class="mobile-menu-button">
@@ -235,8 +239,12 @@
       <div class="container">
         <div class="footer-content">
           <div class="footer-brand">
-            <img src="/icons/xiaoyugan.png" alt="XYZW" class="footer-logo" />
-            <span class="footer-text">XYZW 游戏管理系统</span>
+            <img
+              src="/icons/xiaoyugan.png"
+              alt="Web Helper"
+              class="footer-logo"
+            />
+            <span class="footer-text">Web Helper 管理台</span>
           </div>
           <div class="footer-links">
             <router-link to="/changelog" class="footer-link">
@@ -249,7 +257,7 @@
           </div>
         </div>
         <div class="footer-bottom">
-          <p>&copy; 2024 XYZW. All rights reserved.</p>
+          <p>&copy; 2024 Web Helper. All rights reserved.</p>
         </div>
       </div>
     </footer>

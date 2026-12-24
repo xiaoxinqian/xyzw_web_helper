@@ -1,6 +1,6 @@
 import { g_utils } from "./bonProtocol.js";
 /**
- * XYZW WebSocket 客户端
+ * WebSocket 客户端
  * 基于项目协议与命令体系实现，适配当前应用架构
  */
 import { sleep } from "./helperTaskRunner.js";
@@ -105,7 +105,7 @@ export function registerDefaultCommands(reg) {
 }
 
 /**
- * XYZW WebSocket 盐场客户端
+ * WebSocket 盐场客户端
  */
 export class XyzwLegionWarWebSocketClient {
   constructor({ url, utils, hint, heartbeatMs = 5000 }) {

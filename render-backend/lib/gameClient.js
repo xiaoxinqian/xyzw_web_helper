@@ -2,7 +2,7 @@ import WebSocket from "ws";
 import { bon, encode, getEnc, parse } from "./bonProtocol.js";
 
 /**
- * XYZW 游戏客户端 - Node.js 简化版
+ * 游戏客户端 - Node.js 简化版
  * 基于 xyzwWebSocket.js 改造，适配 ws + ES Module
  */
 

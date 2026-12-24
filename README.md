@@ -1,10 +1,10 @@
-# XYZW Web Helper
+# Web Helper
 
 <div align="center">
 
-![XYZW Logo](public/xiaoyugan.png)
+![Web Helper Logo](public/xiaoyugan.png)
 
-**🎮 咸鱼自动化web平台**
+**🎮 自动化 Web 管理平台**
 
 [![Vue 3](https://img.shields.io/badge/Vue-3.4+-4FC08D?style=flat&logo=vue.js&logoColor=white)](https://vuejs.org/)
 [![Vite](https://img.shields.io/badge/Vite-5.0+-646CFF?style=flat&logo=vite&logoColor=white)](https://vitejs.dev/)
@@ -12,7 +12,7 @@
 [![WebSocket](https://img.shields.io/badge/WebSocket-BON%20Protocol-FF6B6B?style=flat&logo=websocket&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket)
 [![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=flat)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
-基于Vue 3 + Vite的现代化XYZW游戏辅助工具，支持Token管理、WebSocket通信、游戏自动化等功能。
+基于Vue 3 + Vite的现代化 Web 自动化管理工具，支持Token管理、WebSocket通信、任务自动化等功能。
 
 </div>
 

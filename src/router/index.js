@@ -199,8 +199,8 @@ router.beforeEach((to, from, next) => {
 
   // 设置页面标题
   document.title = to.meta.title
-    ? `${to.meta.title} - XYZW 游戏管理系统`
-    : "XYZW 游戏管理系统";
+    ? `${to.meta.title} - Web Helper 管理台`
+    : "Web Helper 管理台";
   if (to.name === "LegionWar" && !isNowInLegionWarTime()) {
     next("/admin/dashboard");
     return;

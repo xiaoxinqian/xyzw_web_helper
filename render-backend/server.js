@@ -2,7 +2,7 @@ import process from "node:process";
 import { createClient } from "@supabase/supabase-js";
 import cors from "cors";
 /**
- * XYZW 游戏自动化后端 - Express + Supabase + Render
+ * 自动化后端 - Express + Supabase + Render
  */
 import dotenv from "dotenv";
 import express from "express";

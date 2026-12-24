@@ -1,5 +1,5 @@
 /**
- * XYZW Web Helper — full backup / restore.
+ * Web Helper — full backup / restore.
  *
  * Coverage:
  *  - localStorage: all business config (token list, batch settings, scheduled

@@ -5,7 +5,7 @@ const { startServer } = require("./server.cjs");
 
 const smoke = process.argv.includes("--desktop-smoke-test");
 // A new profile avoids overwriting tokens from the previous file:// shell.
-app.setPath("userData", path.join(app.getPath("appData"), "XYZW-Desktop-HTTP"));
+app.setPath("userData", path.join(app.getPath("appData"), "WebHelper-Desktop-HTTP"));
 let service;
 let window;
 let quitting = false;
@@ -34,7 +34,7 @@ function fatal(error) {
     return;
   }
   dialog.showErrorBox(
-    "XYZW 启动失败",
+    "Web Helper 启动失败",
     `${detail}\n诊断日志：${path.join(app.getPath("userData"), "startup.log")}`,
   );
   app.quit();
@@ -45,7 +45,7 @@ async function createWindow() {
     height: 900,
     minWidth: 1080,
     minHeight: 720,
-    title: "XYZW 游戏管理系统",
+    title: "Web Helper 管理台",
     show: !smoke,
     autoHideMenuBar: true,
     webPreferences: {
