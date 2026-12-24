@@ -3142,7 +3142,9 @@ import { DEFAULT_WEIRD_TOWER_MAX_CLIMB } from "@/utils/towerClimbLimit.js";
 const tokenStore = useTokenStore();
 const message = useMessage();
 const weirdTowerMaxClimb = ref(DEFAULT_WEIRD_TOWER_MAX_CLIMB);
-
+// 响应式当前时间：让依赖“今天/当前小时”的活动开放判定在跨天、跨时段后自动更新
+const currentTime = ref(new Date());
+let activityClockTimer = null;
 // 排序配置（从localStorage读取，与TokenImport共享）
 const savedSortConfig = localStorage.getItem("tokenSortConfig");
 const sortConfig = ref(
@@ -3219,19 +3221,19 @@ const getSortIcon = (field) => {
 
 const tokens = computed(() => tokenStore.gameTokens);
 const ismengjingActivityOpen = computed(() => {
-  const day = new Date().getDay();
+  const day = currentTime.value.getDay();
   return day === 0 || day === 1 || day === 3 || day === 4;
 });
 const isbaokuActivityOpen = computed(() => {
-  const day = new Date().getDay();
+  const day = currentTime.value.getDay();
   return !isSameGameValue(day, 1) && !isSameGameValue(day, 2);
 });
 const isarenaActivityOpen = computed(() => {
-  const hour = new Date().getHours();
+  const hour = currentTime.value.getHours();
   return hour >= 6 && hour < 22;
 });
 const getCurrentActivityWeek = computed(() => {
-  const now = new Date();
+  const now = currentTime.value;
   const start = new Date("2025-12-12T12:00:00"); // 起始时间：黑市周开始
   const weekDuration = 7 * 24 * 60 * 60 * 1000; // 一周毫秒数
   const cycleDuration = 3 * weekDuration; // 三周期毫秒数
@@ -3252,8 +3254,7 @@ const getCurrentActivityWeek = computed(() => {
 
 const isWeirdTowerActivityOpen = computed(() => {
   if (getCurrentActivityWeek.value !== "黑市周") return false;
-
-  const now = new Date();
+  const now = currentTime.value;
   const day = now.getDay();
   const hour = now.getHours();
   // 如果是周五，必须在12点之后
@@ -4669,6 +4670,10 @@ onMounted(() => {
   // Start countdown timer
   startCountdown();
   loadTaskTemplates();
+  // 每秒刷新当前时间，保证活动开放判定不会停留在页面打开时的状态
+  activityClockTimer = setInterval(() => {
+    currentTime.value = new Date();
+  }, 1000);
   // 监听Token刷新等待事件
   $emit.on("token:refresh:waiting", handleTokenRefreshWaiting);
 });
@@ -4678,6 +4683,10 @@ onBeforeUnmount(() => {
   if (countdownInterval) {
     clearInterval(countdownInterval);
     countdownInterval = null;
+  }
+  if (activityClockTimer) {
+    clearInterval(activityClockTimer);
+    activityClockTimer = null;
   }
 
   // 移除Token刷新等待事件监听
