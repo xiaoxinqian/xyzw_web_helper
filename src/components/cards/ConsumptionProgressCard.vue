@@ -112,6 +112,15 @@
               >
                 {{ step.name }} -> 达到 {{ step.threshold }} (可得
                 {{ step.delta }} 普通道具, 还需消耗 {{ step.cost }})
+                <div v-if="step.name === '捕获'">
+                  如购买原价鱼竿需要消耗:
+                  {{ GoldSpentBuyRod(combo) || 0 }} 金砖购买{{
+                    GoldRodGap(combo)
+                  }}根鱼竿
+                  <span v-if="GoldSpentExceeded(combo)" style="color: red">
+                    （超出方案金砖档位）
+                  </span>
+                </div>
               </li>
             </ol>
           </div>
@@ -660,6 +669,41 @@ const feasibleCombos = computed(() => {
   combos.sort((a, b) => a.sumDelta - b.sumDelta || a.sumCost - b.sumCost);
   return combos;
 });
+
+// 计算购买鱼竿所需金砖数
+const GoldSpentBuyRod = (combo) => {
+  const extraRods = GoldRodGap(combo);
+  // 原价购买鱼竿金砖估算
+  const goldSpent = extraRods * 600;
+  return goldSpent;
+};
+
+// 计算是否超出金砖档位
+const GoldSpentExceeded = (combo) => {
+  if (combo && combo.combo) {
+    const goldTarget =
+      combo.combo.find((c) => c.name === "金砖")?.threshold || 0;
+    const currentGoldConsumed =
+      progressList.value.find((p) => p.name === "金砖")?.current || 0;
+    const extraRodCost = GoldSpentBuyRod(combo);
+    return currentGoldConsumed + extraRodCost > goldTarget;
+  }
+  return false;
+};
+
+// 计算金鱼竿缺口数量
+const GoldRodGap = (combo) => {
+  if (combo && combo.combo) {
+    const rodTarget =
+      combo.combo.find((c) => c.name === "捕获")?.threshold || 0;
+    const currentRodConsumed =
+      progressList.value.find((p) => p.name === "捕获")?.current || 0;
+    const stockRod = roleInfo.value?.role?.items?.[1012]?.quantity || 0;
+    const extraRods = Math.max(0, rodTarget - currentRodConsumed - stockRod);
+    return extraRods;
+  }
+  return 0;
+};
 </script>
 
 <style scoped lang="scss">
