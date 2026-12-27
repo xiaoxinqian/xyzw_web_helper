@@ -76,6 +76,23 @@
                   点击配置
                 </n-button>
               </div>
+              <div
+                class="setting-item"
+                style="
+                  flex-direction: row;
+                  justify-content: space-between;
+                  align-items: center;
+                "
+              >
+                <label class="setting-label">十殿自动挑战</label>
+                <n-button
+                  size="small"
+                  :disabled="isRunning"
+                  @click="showNightmareConfig = true"
+                >
+                  十殿配置
+                </n-button>
+              </div>
             </div>
           </div>
           <div
@@ -2199,6 +2216,15 @@
       </div>
     </n-modal>
 
+    <NightmareConfigModal
+      v-model:show="showNightmareConfig"
+      :settings="batchSettings.nightmare"
+      :accounts="tokens"
+      :running="isRunning"
+      @saved="handleNightmareSettingsSaved"
+      @execute="handleNightmareTeamExecute"
+    />
+
     <!-- Batch Settings Modal -->
     <n-modal
       v-model:show="showBatchSettingsModal"
@@ -3131,6 +3157,7 @@ import {
   ref,
   watch,
 } from "vue";
+import NightmareConfigModal from "@/components/Nightmare/NightmareConfigModal.vue";
 import { $emit } from "@/stores/events/index.ts";
 import { gameTokens, tokenGroups, useTokenStore } from "@/stores/tokenStore";
 import { apexScheduleMap } from "@/utils/apexStageMap";
@@ -3182,6 +3209,10 @@ import {
   DEFAULT_NIGHTMARE_CHARM_LAYERS,
   NIGHTMARE_CHARM_LAYERS,
 } from "@/utils/nightmareCharm";
+import {
+  createDefaultNightmareSettings,
+  normalizeNightmareSettings,
+} from "@/utils/nightmareSettings";
 
 import { DEFAULT_WEIRD_TOWER_MAX_CLIMB } from "@/utils/towerClimbLimit.js";
 
@@ -3727,6 +3758,7 @@ const helperModalTitle = computed(() => {
 
 // Batch Settings State
 const showBatchSettingsModal = ref(false);
+const showNightmareConfig = ref(false);
 
 const defaultDreamPurchaseList = [];
 for (const merchantId in goldItemsConfig) {
@@ -3744,6 +3776,7 @@ const blackMarketItemOptions = blackMarketItemCatalog.map((item) => ({
 }));
 
 const batchSettings = reactive({
+  nightmare: createDefaultNightmareSettings(),
   dreamPurchaseList: defaultDreamPurchaseList,
   blackMarketPurchaseList: createDefaultBlackMarketPurchaseList(),
   boxCount: 100,
@@ -3782,6 +3815,9 @@ const loadBatchSettings = () => {
       const parsed = JSON.parse(saved);
       Object.assign(batchSettings, parsed);
     }
+    batchSettings.nightmare = normalizeNightmareSettings(
+      batchSettings.nightmare || createDefaultNightmareSettings(),
+    );
     batchSettings.cdkCodes = batchSettings.cdkCodes || "";
     batchSettings.cdkPlatformType = batchSettings.cdkPlatformType || "h5";
     batchSettings.blackMarketPurchaseList = normalizeBlackMarketPurchaseList(
@@ -6388,7 +6424,22 @@ const { batchAppointPkRoom, batchApexClaimTasks } =
   createEventTasks(createTaskDeps());
 
 const tasksNightmare = createTasksNightmare(createTaskDeps());
-const { nightmareAutoLottery, nightmareCharmPurchase } = tasksNightmare;
+const { nightmareAutoLottery, nightmareCharmPurchase, nightmareChallenge } =
+  tasksNightmare;
+
+const handleNightmareSettingsSaved = (settings) => {
+  batchSettings.nightmare = normalizeNightmareSettings(settings);
+  try {
+    localStorage.setItem("batchSettings", JSON.stringify(batchSettings));
+  } catch (error) {
+    message.warning(`保存十殿配置失败：${error.message}`);
+  }
+};
+
+const handleNightmareTeamExecute = async (team) => {
+  showNightmareConfig.value = false;
+  await nightmareChallenge(team);
+};
 
 const tasksCampChallenge = createTasksCampChallenge(createTaskDeps());
 const { batchCampChallenge, batchCampChallengePet, batchCampClaimTasks } =
