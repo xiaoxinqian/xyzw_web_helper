@@ -3,6 +3,7 @@
  * 包含: batcharenafight, batchTopUpFish, batchTopUpArena
  */
 
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 import { ARENA_TARGET, FISH_TARGET } from "./constants.js";
 
 /**
@@ -32,6 +33,8 @@ export function createTasksArena(deps) {
     delayConfig,
     loadSettings,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 一键竞技场战斗3次
@@ -88,7 +91,7 @@ export function createTasksArena(deps) {
           return;
         }
 
-        const teamInfo = await tokenStore.sendMessageWithPromise(
+        const teamInfo = await sendCommand(
           tokenId,
           "presetteam_getinfo",
           {},
@@ -111,7 +114,7 @@ export function createTasksArena(deps) {
             type: "info",
           });
         } else {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: tokenSettings.arenaFormation },
@@ -136,14 +139,14 @@ export function createTasksArena(deps) {
 
         for (let i = 0; i < fights; i++) {
           if (shouldStop.value) break;
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "arena_startarea",
             {},
           );
           let targets;
           try {
-            targets = await tokenStore.sendMessageWithPromise(
+            targets = await sendCommand(
               tokenId,
               "arena_getareatarget",
               {},
@@ -162,7 +165,7 @@ export function createTasksArena(deps) {
             break;
           }
           try {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "fight_startareaarena",
               { targetId },
@@ -183,7 +186,7 @@ export function createTasksArena(deps) {
         }
         await new Promise((r) => setTimeout(r, delayConfig.battle));
         if (Isswitching) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: currentFormation },
@@ -249,7 +252,7 @@ export function createTasksArena(deps) {
           message: `${token.name} 获取月度任务进度...`,
           type: "info",
         });
-        const result = await tokenStore.sendMessageWithPromise(
+        const result = await sendCommand(
           tokenId,
           "activity_get",
           {},
@@ -323,7 +326,7 @@ export function createTasksArena(deps) {
           });
           for (let i = 0; i < 3 && need > freeUsed && !shouldStop.value; i++) {
             try {
-              await tokenStore.sendMessageWithPromise(
+              await sendCommand(
                 tokenId,
                 "artifact_lottery",
                 { lotteryNumber: 1, newFree: true, type: 1 },
@@ -342,7 +345,7 @@ export function createTasksArena(deps) {
           }
         }
 
-        const updatedResult = await tokenStore.sendMessageWithPromise(
+        const updatedResult = await sendCommand(
           tokenId,
           "activity_get",
           {},
@@ -396,7 +399,7 @@ export function createTasksArena(deps) {
         while (remaining > 0 && !shouldStop.value) {
           const batch = Math.min(10, remaining);
           try {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "artifact_lottery",
               { lotteryNumber: batch, newFree: true, type: 1 },
@@ -412,7 +415,7 @@ export function createTasksArena(deps) {
             // 每钓鱼5轮（50次）后，重新获取角色信息，校验鱼竿数量
             if (remaining > 0 && batch >= 10 && remaining % 50 === 0) {
               try {
-                const roleRes = await tokenStore.sendMessageWithPromise(
+                const roleRes = await sendCommand(
                   tokenId,
                   "role_getroleinfo",
                   {},
@@ -447,7 +450,7 @@ export function createTasksArena(deps) {
           }
         }
 
-        const finalResult = await tokenStore.sendMessageWithPromise(
+        const finalResult = await sendCommand(
           tokenId,
           "activity_get",
           {},
@@ -473,7 +476,7 @@ export function createTasksArena(deps) {
 
         // 自动领取鱼竿累计奖励
         try {
-          const roleRes = await tokenStore.sendMessageWithPromise(
+          const roleRes = await sendCommand(
             tokenId,
             "role_getroleinfo",
             {},
@@ -493,7 +496,7 @@ export function createTasksArena(deps) {
 
               for (let k = 0; k < exchangeCount && !shouldStop.value; k++) {
                 try {
-                  await tokenStore.sendMessageWithPromise(
+                  await sendCommand(
                     tokenId,
                     "artifact_exchange",
                     {},
@@ -580,7 +583,7 @@ export function createTasksArena(deps) {
         });
         await ensureConnection(tokenId);
 
-        const teamInfo = await tokenStore.sendMessageWithPromise(
+        const teamInfo = await sendCommand(
           tokenId,
           "presetteam_getinfo",
           {},
@@ -603,7 +606,7 @@ export function createTasksArena(deps) {
             type: "info",
           });
         } else {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: tokenSettings.arenaFormation },
@@ -621,7 +624,7 @@ export function createTasksArena(deps) {
           message: `${token.name} 获取月度任务进度...`,
           type: "info",
         });
-        const result = await tokenStore.sendMessageWithPromise(
+        const result = await sendCommand(
           tokenId,
           "activity_get",
           {},
@@ -713,7 +716,7 @@ export function createTasksArena(deps) {
         }
 
         try {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "arena_startarea",
             {},
@@ -752,7 +755,7 @@ export function createTasksArena(deps) {
           ) {
             let targets;
             try {
-              targets = await tokenStore.sendMessageWithPromise(
+              targets = await sendCommand(
                 tokenId,
                 "arena_getareatarget",
                 {},
@@ -778,7 +781,7 @@ export function createTasksArena(deps) {
             }
 
             try {
-              await tokenStore.sendMessageWithPromise(
+              await sendCommand(
                 tokenId,
                 "fight_startareaarena",
                 { targetId },
@@ -803,7 +806,7 @@ export function createTasksArena(deps) {
             await new Promise((r) => setTimeout(r, delayConfig.refresh));
           }
 
-          const updatedResult = await tokenStore.sendMessageWithPromise(
+          const updatedResult = await sendCommand(
             tokenId,
             "activity_get",
             {},
@@ -821,7 +824,7 @@ export function createTasksArena(deps) {
 
           // 每轮战斗后重新获取角色信息以更新门票数量
           try {
-            const roleRes = await tokenStore.sendMessageWithPromise(
+            const roleRes = await sendCommand(
               tokenId,
               "role_getroleinfo",
               {},
@@ -854,7 +857,7 @@ export function createTasksArena(deps) {
           round++;
         }
 
-        const finalResult = await tokenStore.sendMessageWithPromise(
+        const finalResult = await sendCommand(
           tokenId,
           "activity_get",
           {},
@@ -884,7 +887,7 @@ export function createTasksArena(deps) {
           });
         }
         if (Isswitching) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: currentFormation },

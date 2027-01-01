@@ -18,6 +18,8 @@
  * 因此 task 会收到第二个参数 queuedMs：调用方应把它叠加到自己的超时上。
  */
 
+import { isRateLimitError } from "./rateLimitRetry.js";
+
 /** 限流动作类型：查询类（只读拉取）/ 竞猜（apex_guess）/ 助威（apex_vote） */
 export const ApexAction = {
   READ: "read",
@@ -111,8 +113,7 @@ let lastSentAt = 0;
  * @param {unknown} e 捕获到的异常
  * @returns {boolean} 是 200400「操作太快」时为 true
  */
-export const isApexRateLimited = (e) =>
-  /200400|操作太快/.test(e && e.message ? e.message : String(e));
+export const isApexRateLimited = (e) => isRateLimitError(e);
 
 /**
  * 距离该动作下一次可发送还需等待的毫秒数。

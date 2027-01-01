@@ -214,6 +214,10 @@ async function createStore() {
         wsLogger: logger,
       },
       "@/utils/randomSeed": { generateRandomSeed: () => 1 },
+      "@/utils/rateLimitRetry": {
+        DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS: [1000, 2000, 4000],
+        retryOnRateLimit: async (task) => task(),
+      },
       "@/utils/token": { setAuthUserRateLimiterCallback() {} },
       "@/utils/tokenLogin": { getTokenErrorMessage },
       "@/utils/wechatForceLogout": {},

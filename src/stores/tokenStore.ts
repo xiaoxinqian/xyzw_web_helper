@@ -10,6 +10,10 @@ import { g_utils } from "@/utils/bonProtocol";
 import { gameLogger, tokenLogger, wsLogger } from "@/utils/logger";
 import { generateRandomSeed } from "@/utils/randomSeed";
 import {
+  DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
+  retryOnRateLimit,
+} from "@/utils/rateLimitRetry";
+import {
   scheduleAuthUserRequest,
   setAuthUserRateLimiterCallback,
   transformToken,
@@ -1164,7 +1168,17 @@ export const useTokenStore = defineStore("tokens", () => {
     }
 
     try {
-      const result = await client.sendWithPromise(cmd, params, timeout);
+      const result = await retryOnRateLimit(
+        () => client.sendWithPromise(cmd, params, timeout),
+        {
+          delays: DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
+          onRetry: ({ attempt, delayMs, error }) => {
+            wsLogger.warn(
+              `⏳ [限流] ${cmd} 服务器返回限流错误，等待 ${delayMs}ms 后重试 (${attempt}/${DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS.length}) [${tokenId}]: ${(error as Error)?.message || String(error)}`,
+            );
+          },
+        },
+      );
 
       // 特殊日志：fight_starttower 响应
       if (cmd === "fight_starttower") {

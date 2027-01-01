@@ -18,6 +18,7 @@ import {
   isNightmareStarRateLimit,
   runNightmareStarChallenge,
 } from "@/utils/nightmareStarChallenge";
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 
 const LOTTERY_MAX_ROUNDS = 3;
 const LOTTERY_RETRY_DELAY_MS = 15_000;
@@ -77,9 +78,11 @@ export function createTasksNightmare(deps) {
     loadSettings,
     currentSettings,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   const sendFor = (tokenId) => (cmd, params, timeout) =>
-    tokenStore.sendMessageWithPromise(tokenId, cmd, params, timeout);
+    sendCommand(tokenId, cmd, params, timeout);
 
   const logFor =
     (token) =>

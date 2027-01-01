@@ -1,3 +1,6 @@
+import { isRateLimitError } from "./rateLimitRetry.js";
+
+export { isRateLimitError };
 export const HELPER_BATCH_SIZE = 10;
 export const HELPER_BATCH_DELAY_MS = 300;
 export const HELPER_COMMAND_TIMEOUT_MS = 5000;
@@ -36,12 +39,6 @@ export function buildTenBatchPlan(total, batchSize = HELPER_BATCH_SIZE) {
 
 export function getErrorMessage(error) {
   return error instanceof Error ? error.message : String(error || "未知错误");
-}
-
-export function isRateLimitError(error) {
-  const message = getErrorMessage(error);
-
-  return message.includes("400312") || message.includes("操作过快");
 }
 
 export function getItemQuantity(roleInfo, itemId) {

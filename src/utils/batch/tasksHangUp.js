@@ -1,8 +1,9 @@
+import { fillHangUpTime, runWithDailyTaskLock } from "@/utils/dailyTaskState";
 /**
  * 挂机、答题、签到类任务
  * 包含: claimHangUpRewards, batchAddHangUpTime, batchStudy, batchclubsign
  */
-import { fillHangUpTime, runWithDailyTaskLock } from "@/utils/dailyTaskState";
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 
 /**
  * 创建挂机、答题、签到类任务执行器
@@ -25,6 +26,8 @@ export function createTasksHangUp(deps) {
     message,
     currentRunningTokenId,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * Claim optional hang-up rewards and fill only server-confirmed empty help slots.
@@ -76,7 +79,7 @@ export function createTasksHangUp(deps) {
             check();
             if (claimReward) {
               log("领取挂机奖励");
-              await tokenStore.sendMessageWithPromise(
+              await sendCommand(
                 tokenId,
                 "system_claimhangupreward",
                 {},
@@ -183,7 +186,7 @@ export function createTasksHangUp(deps) {
         };
 
         // Send start command
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "study_startgame",
           {},
@@ -297,7 +300,7 @@ export function createTasksHangUp(deps) {
         });
         await ensureConnection(tokenId);
         if (shouldStop.value) return;
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "legion_signin",
           {},
@@ -386,7 +389,7 @@ export function createTasksHangUp(deps) {
       throw new Error("俱乐部ID无效");
     }
 
-    const response = await tokenStore.sendMessageWithPromise(
+    const response = await sendCommand(
       tokenId,
       "legion_getinfobyid",
       { legionId: normalizedLegionId },
@@ -441,7 +444,7 @@ export function createTasksHangUp(deps) {
         await ensureConnection(tokenId);
 
         const targetLegion = await queryLegionById(tokenId, targetLegionId);
-        const roleInfo = await tokenStore.sendMessageWithPromise(
+        const roleInfo = await sendCommand(
           tokenId,
           "role_getroleinfo",
           {},
@@ -467,7 +470,7 @@ export function createTasksHangUp(deps) {
           return;
         }
 
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "legion_applyjoin",
           { legionId: targetLegionId },
@@ -556,7 +559,7 @@ export function createTasksHangUp(deps) {
 
         // 尝试领取拍手器
         try {
-          const rewardRes = await tokenStore.sendMessageWithPromise(
+          const rewardRes = await sendCommand(
             tokenId,
             "warguess_getguesscoinreward",
             {},
@@ -575,7 +578,7 @@ export function createTasksHangUp(deps) {
         }
 
         // 获取助威数据以判断次数
-        const rankRes = await tokenStore.sendMessageWithPromise(
+        const rankRes = await sendCommand(
           tokenId,
           "warguess_getrank",
           { bfId: "" },
@@ -623,7 +626,7 @@ export function createTasksHangUp(deps) {
           return;
         }
 
-        const result = await tokenStore.sendMessageWithPromise(
+        const result = await sendCommand(
           tokenId,
           "warguess_startguess",
           { guessCoin: coinToUse, legionId },

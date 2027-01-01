@@ -7,6 +7,10 @@ const { createEventTasks } = await loadModule(
   {
     vue: { toRaw: (value) => value },
     "@/utils/dailyTaskState": { runWithDailyTaskLock },
+    "@/utils/rateLimitRetry": {
+      sendWithRateLimitRetry: ({ tokenStore, tokenId, cmd, params, timeout }) =>
+        tokenStore.sendMessageWithPromise(tokenId, cmd, params, timeout),
+    },
     "@/utils/apexRateLimit": {
       ApexAction: { READ: "read" },
       runApexAction: (_, fn, opts) => {

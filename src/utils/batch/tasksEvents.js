@@ -1,6 +1,7 @@
 import { toRaw } from "vue";
 import { ApexAction, runApexAction } from "@/utils/apexRateLimit";
 import { runWithDailyTaskLock } from "@/utils/dailyTaskState";
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 
 // One progress counter can unlock several distinct milestones.
 const milestones = [
@@ -73,6 +74,8 @@ export function createEventTasks(deps) {
     addLog,
     message,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
   async function run(label, action) {
     if (isRunning.value || !selectedTokens.value.length) return;
     const ids = [...new Set(selectedTokens.value)];
@@ -153,7 +156,7 @@ export function createEventTasks(deps) {
                     throw new Error("连接已变更");
                 };
                 verify();
-                const response = await tokenStore.sendMessageWithPromise(
+                const response = await sendCommand(
                   id,
                   cmd,
                   params,

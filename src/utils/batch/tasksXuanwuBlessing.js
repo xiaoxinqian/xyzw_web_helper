@@ -4,6 +4,7 @@
  * 抽奖会推进任务进度（如"抽奖X次"类任务），故抽奖后需重新拉取并再领一轮
  */
 
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 import { getXuanwuActBase } from "@/utils/towerActId";
 
 // 活动ID后缀（前缀为当天日期 YYMMDD）
@@ -51,6 +52,8 @@ export function createTasksXuanwuBlessing(deps) {
     currentRunningTokenId,
     delayConfig,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   const commandDelay = delayConfig?.command || delayConfig?.action || 300;
 
@@ -60,7 +63,7 @@ export function createTasksXuanwuBlessing(deps) {
   /** 拉取通行证活动信息 */
   const fetchWarOrder = async (tokenId, actId) => {
     try {
-      const res = await tokenStore.sendMessageWithPromise(
+      const res = await sendCommand(
         tokenId,
         "activity_warorderget",
         { actId },
@@ -103,7 +106,7 @@ export function createTasksXuanwuBlessing(deps) {
       if (!(progress > 0)) continue;
 
       try {
-        const res = await tokenStore.sendMessageWithPromise(
+        const res = await sendCommand(
           tokenId,
           "activity_warordertaskclaim",
           { actId, missionId: Number(missionIdStr) },
@@ -143,7 +146,7 @@ export function createTasksXuanwuBlessing(deps) {
     for (let round = 0; round < MAX_REWARD_ROUNDS; round++) {
       if (shouldStop.value) break;
       try {
-        const res = await tokenStore.sendMessageWithPromise(
+        const res = await sendCommand(
           tokenId,
           "activity_warorderrewardclaim",
           { actId },
@@ -170,7 +173,7 @@ export function createTasksXuanwuBlessing(deps) {
   /** 免费珍宝购买（产出抽奖券） */
   const buyFreeGoods = async (tokenId, goodsId, tokenName) => {
     try {
-      const res = await tokenStore.sendMessageWithPromise(
+      const res = await sendCommand(
         tokenId,
         "activity_commonbuygoods",
         { goodsId },
@@ -190,7 +193,7 @@ export function createTasksXuanwuBlessing(deps) {
   /** 抽奖（会推进抽奖类任务进度） */
   const doLottery = async (tokenId, tokenName) => {
     try {
-      const lotteryInfo = await tokenStore.sendMessageWithPromise(
+      const lotteryInfo = await sendCommand(
         tokenId,
         "activity_getlotteryinfo",
         {},
@@ -207,7 +210,7 @@ export function createTasksXuanwuBlessing(deps) {
     for (let i = 0; i < DRAW_TIMES; i++) {
       if (shouldStop.value) break;
       try {
-        const res = await tokenStore.sendMessageWithPromise(
+        const res = await sendCommand(
           tokenId,
           "activity_lottery",
           { times: 1 },
@@ -234,7 +237,7 @@ export function createTasksXuanwuBlessing(deps) {
     for (let patchDay = 0; patchDay <= SIGN_MAX_DAY; patchDay++) {
       if (shouldStop.value) break;
       try {
-        const res = await tokenStore.sendMessageWithPromise(
+        const res = await sendCommand(
           tokenId,
           "activity_claimsignreward",
           { activityId: signActivityId, patchDay },

@@ -1,4 +1,8 @@
 import { isSameGameValue } from "@/utils/gameValue.js";
+import {
+  isRateLimitError,
+  sendWithRateLimitRetry,
+} from "@/utils/rateLimitRetry";
 import { getTowerActId } from "../towerActId.js";
 
 /**
@@ -64,12 +68,13 @@ async function claimPendingEvoTowerRewards(
   let claimed = 0;
   while (pending > 0) {
     try {
-      const res = await tokenStore.sendMessageWithPromise(
+      const res = await sendWithRateLimitRetry({
+        tokenStore,
         tokenId,
-        "evotower_claimreward",
-        {},
-        5000,
-      );
+        cmd: "evotower_claimreward",
+        params: {},
+        timeout: 5000,
+      });
       claimed++;
       pending--;
       onLog?.(
@@ -113,6 +118,8 @@ export function createTasksTower(deps) {
     loadSettings,
     weirdTowerMaxClimb,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 爬塔
@@ -147,7 +154,7 @@ export function createTasksTower(deps) {
 
         await ensureConnection(tokenId);
 
-        const teamInfo = await tokenStore.sendMessageWithPromise(
+        const teamInfo = await sendCommand(
           tokenId,
           "presetteam_getinfo",
           {},
@@ -170,7 +177,7 @@ export function createTasksTower(deps) {
             type: "info",
           });
         } else {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: tokenSettings.towerFormation },
@@ -202,7 +209,7 @@ export function createTasksTower(deps) {
 
         while (energy > 0 && count < MAX_CLIMB && !shouldStop.value) {
           try {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "fight_starttower",
               {},
@@ -241,10 +248,10 @@ export function createTasksTower(deps) {
               }
             }
           } catch (err) {
-            if (err.message && err.message.includes("200400")) {
+            if (isRateLimitError(err)) {
               addLog({
                 time: new Date().toLocaleTimeString(),
-                message: `${token.name} 操作过快 (200400)，等待5秒后重试...`,
+                message: `${token.name} 操作过快 (${err.message})，等待5秒后重试...`,
                 type: "warning",
               });
               await new Promise((r) => setTimeout(r, 5000));
@@ -326,7 +333,7 @@ export function createTasksTower(deps) {
           }
         }
         if (Isswitching) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: currentFormation },
@@ -398,7 +405,7 @@ export function createTasksTower(deps) {
 
         await ensureConnection(tokenId);
 
-        const teamInfo = await tokenStore.sendMessageWithPromise(
+        const teamInfo = await sendCommand(
           tokenId,
           "presetteam_getinfo",
           {},
@@ -421,7 +428,7 @@ export function createTasksTower(deps) {
             type: "info",
           });
         } else {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: tokenSettings.towerFormation },
@@ -436,7 +443,7 @@ export function createTasksTower(deps) {
         }
 
         // 获取怪异塔信息
-        const evotowerinfo1 = await tokenStore.sendMessageWithPromise(
+        const evotowerinfo1 = await sendCommand(
           tokenId,
           "evotower_getinfo",
           {},
@@ -478,14 +485,14 @@ export function createTasksTower(deps) {
 
         while (currentEnergy > 0 && count < MAX_CLIMB && !shouldStop.value) {
           try {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "evotower_readyfight",
               {},
               5000,
             );
 
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "evotower_fight",
               {
@@ -505,7 +512,7 @@ export function createTasksTower(deps) {
 
             await new Promise((r) => setTimeout(r, 500));
 
-            const evotowerinfo2 = await tokenStore.sendMessageWithPromise(
+            const evotowerinfo2 = await sendCommand(
               tokenId,
               "evotower_getinfo",
               {},
@@ -568,7 +575,7 @@ export function createTasksTower(deps) {
             // 刷新能量
             try {
               const evotowerinfoRefresh1 =
-                await tokenStore.sendMessageWithPromise(
+                await sendCommand(
                   tokenId,
                   "evotower_getinfo",
                   {},
@@ -599,7 +606,7 @@ export function createTasksTower(deps) {
 
             try {
               const evotowerinfoRefresh2 =
-                await tokenStore.sendMessageWithPromise(
+                await sendCommand(
                   tokenId,
                   "evotower_getinfo",
                   {},
@@ -612,7 +619,7 @@ export function createTasksTower(deps) {
           }
         }
         if (Isswitching) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "presetteam_saveteam",
             { teamId: currentFormation },
@@ -677,7 +684,7 @@ export function createTasksTower(deps) {
 
         await ensureConnection(tokenId);
 
-        const freeEnergyResult = await tokenStore.sendMessageWithPromise(
+        const freeEnergyResult = await sendCommand(
           tokenId,
           "mergebox_getinfo",
           {
@@ -687,7 +694,7 @@ export function createTasksTower(deps) {
         );
 
         if (freeEnergyResult && freeEnergyResult.mergeBox.freeEnergy > 0) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "mergebox_claimfreeenergy",
             {
@@ -764,7 +771,7 @@ export function createTasksTower(deps) {
         await ensureConnection(tokenId);
 
         // 获取活动信息
-        let res = await tokenStore.sendMessageWithPromise(
+        let res = await sendCommand(
           tokenId,
           "towers_getinfo",
           { actId: getTowerActId() },
@@ -887,7 +894,7 @@ export function createTasksTower(deps) {
 
           while (loop && !shouldStop.value) {
             if (needStart) {
-              await tokenStore.sendMessageWithPromise(
+              await sendCommand(
                 tokenId,
                 "towers_start",
                 { actId: getTowerActId(), towerType: type },
@@ -897,7 +904,7 @@ export function createTasksTower(deps) {
               await new Promise((r) => setTimeout(r, 500));
             }
 
-            const fightRes = await tokenStore.sendMessageWithPromise(
+            const fightRes = await sendCommand(
               tokenId,
               "towers_fight",
               { actId: getTowerActId(), towerType: type },
@@ -919,7 +926,7 @@ export function createTasksTower(deps) {
               failCount = 0;
 
               // 刷新数据
-              res = await tokenStore.sendMessageWithPromise(
+              res = await sendCommand(
                 tokenId,
                 "towers_getinfo",
                 { actId: getTowerActId() },
@@ -977,7 +984,7 @@ export function createTasksTower(deps) {
           Number(actId) % 10 === 1 ? Number(actId) + 1 : Number(actId);
         try {
           while (!shouldStop.value) {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "activity_startactegame",
               { actId: claimActId },
@@ -1069,7 +1076,7 @@ export function createTasksTower(deps) {
         await ensureConnection(tokenId);
 
         // 1. 获取活动信息
-        const infoRes = await tokenStore.sendMessageWithPromise(
+        const infoRes = await sendCommand(
           tokenId,
           "mergebox_getinfo",
           { actType: 1 },
@@ -1077,7 +1084,7 @@ export function createTasksTower(deps) {
         );
 
         // 获取怪异塔信息以读取剩余道具数量
-        const towerInfoRes = await tokenStore.sendMessageWithPromise(
+        const towerInfoRes = await sendCommand(
           tokenId,
           "evotower_getinfo",
           {},
@@ -1120,7 +1127,7 @@ export function createTasksTower(deps) {
           }
 
           // 2. 使用道具
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "mergebox_openbox",
             {
@@ -1222,7 +1229,7 @@ export function createTasksTower(deps) {
 
     let infoRes = null;
     try {
-      infoRes = await tokenStore.sendMessageWithPromise(
+      infoRes = await sendCommand(
         tokenId,
         "mergebox_getinfo",
         { actType: 1 },
@@ -1523,7 +1530,7 @@ export function createTasksTower(deps) {
 
         // ---- Step 1: claim free merge-box items (best-effort) ----
         try {
-          const freeRes = await tokenStore.sendMessageWithPromise(
+          const freeRes = await sendCommand(
             tokenId,
             "mergebox_getinfo",
             { actType: 1 },
@@ -1579,7 +1586,7 @@ export function createTasksTower(deps) {
           // merging may both change lotteryLeftCnt server-side.
           let lotteryLeftCnt = 0;
           try {
-            const towerInfoRes = await tokenStore.sendMessageWithPromise(
+            const towerInfoRes = await sendCommand(
               tokenId,
               "evotower_getinfo",
               {},
@@ -1629,7 +1636,7 @@ export function createTasksTower(deps) {
             // Fetch cumulative use count once per round for pos selection
             if (costTotalCnt === null) {
               try {
-                const infoRes = await tokenStore.sendMessageWithPromise(
+                const infoRes = await sendCommand(
                   tokenId,
                   "mergebox_getinfo",
                   { actType: 1 },
@@ -1673,7 +1680,7 @@ export function createTasksTower(deps) {
             }
 
             try {
-              await tokenStore.sendMessageWithPromise(
+              await sendCommand(
                 tokenId,
                 "mergebox_openbox",
                 { actType: 1, pos },
@@ -1795,14 +1802,14 @@ export function createTasksTower(deps) {
 
           // Opportunistic: claim newly regenerated free items
           try {
-            const freeCheck = await tokenStore.sendMessageWithPromise(
+            const freeCheck = await sendCommand(
               tokenId,
               "mergebox_getinfo",
               { actType: 1 },
               5000,
             );
             if ((freeCheck?.mergeBox?.freeEnergy || 0) > 0) {
-              await tokenStore.sendMessageWithPromise(
+              await sendCommand(
                 tokenId,
                 "mergebox_claimfreeenergy",
                 { actType: 1 },

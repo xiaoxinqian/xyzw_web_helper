@@ -8,6 +8,7 @@
  * @param {object} deps - 依赖项
  * @returns {object} 任务函数集合
  */
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 export function createTasksFootball(deps) {
   const {
     selectedTokens,
@@ -24,6 +25,8 @@ export function createTasksFootball(deps) {
     message,
     currentRunningTokenId,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 一键批量竞猜
@@ -55,7 +58,7 @@ export function createTasksFootball(deps) {
         });
 
         // 1. 获取比赛信息
-        const betInfoResp = await tokenStore.sendMessageWithPromise(
+        const betInfoResp = await sendCommand(
           tokenId,
           "saltcup26_getbetinfo",
           {},
@@ -109,7 +112,7 @@ export function createTasksFootball(deps) {
           if (shouldStop.value) break;
 
           try {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "saltcup26_placebet",
               { matchId, pick },

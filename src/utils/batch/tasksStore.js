@@ -4,6 +4,7 @@
  * store_syncpurchaseconfig, collection_claimfreereward
  */
 
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 import {
   compareBlackMarketPurchaseLists,
   normalizeBlackMarketPurchaseList,
@@ -31,6 +32,8 @@ export function createTasksStore(deps) {
     currentRunningTokenId,
     delayConfig,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -38,7 +41,7 @@ export function createTasksStore(deps) {
     normalizeBlackMarketPurchaseList(batchSettings.blackMarketPurchaseList);
 
   const readBlackMarketPurchaseConfig = async (tokenId) => {
-    const result = await tokenStore.sendMessageWithPromise(
+    const result = await sendCommand(
       tokenId,
       "store_getpurchase",
       {},
@@ -98,7 +101,7 @@ export function createTasksStore(deps) {
       type: "info",
     });
 
-    await tokenStore.sendMessageWithPromise(
+    await sendCommand(
       tokenId,
       "store_setpurchase",
       {
@@ -162,7 +165,7 @@ export function createTasksStore(deps) {
           type: "info",
         });
 
-        const result = await tokenStore.sendMessageWithPromise(
+        const result = await sendCommand(
           tokenId,
           "legion_storebuygoods",
           { id: 6 },
@@ -264,7 +267,7 @@ export function createTasksStore(deps) {
         for (let i = 0; i < 5; i++) {
           if (shouldStop.value) break;
 
-          result = await tokenStore.sendMessageWithPromise(
+          result = await sendCommand(
             tokenId,
             "legion_storebuygoods",
             { id: 1 },
@@ -363,7 +366,7 @@ export function createTasksStore(deps) {
           type: "info",
         });
 
-        const result = await tokenStore.sendMessageWithPromise(
+        const result = await sendCommand(
           tokenId,
           "collection_claimfreereward",
           {},
@@ -500,7 +503,7 @@ export function createTasksStore(deps) {
           type: "info",
         });
 
-        const result = await tokenStore.sendMessageWithPromise(
+        const result = await sendCommand(
           tokenId,
           "store_purchase",
           {},

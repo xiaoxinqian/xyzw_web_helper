@@ -1,4 +1,5 @@
 import { isDungeonOpen, merchantConfig } from "@/utils/dreamConstants";
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 
 /**
  * 宝库、梦境类任务
@@ -26,6 +27,8 @@ export function createTasksDungeon(deps) {
     message,
     currentRunningTokenId,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 一键宝库前3层
@@ -50,7 +53,7 @@ export function createTasksDungeon(deps) {
           type: "info",
         });
         await ensureConnection(tokenId);
-        const bosstowerinfo = await tokenStore.sendMessageWithPromise(
+        const bosstowerinfo = await sendCommand(
           tokenId,
           "bosstower_getinfo",
           {},
@@ -59,7 +62,7 @@ export function createTasksDungeon(deps) {
         if (towerId >= 1 && towerId <= 3) {
           for (let i = 0; i < 2; i++) {
             if (shouldStop.value) break;
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "bosstower_startboss",
               {},
@@ -68,7 +71,7 @@ export function createTasksDungeon(deps) {
           }
           for (let i = 0; i < 9; i++) {
             if (shouldStop.value) break;
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "bosstower_startbox",
               {},
@@ -130,7 +133,7 @@ export function createTasksDungeon(deps) {
           type: "info",
         });
         await ensureConnection(tokenId);
-        const bosstowerinfo = await tokenStore.sendMessageWithPromise(
+        const bosstowerinfo = await sendCommand(
           tokenId,
           "bosstower_getinfo",
           {},
@@ -139,7 +142,7 @@ export function createTasksDungeon(deps) {
         if (towerId >= 4 && towerId <= 5) {
           for (let i = 0; i < 2; i++) {
             if (shouldStop.value) break;
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "bosstower_startboss",
               {},
@@ -210,7 +213,7 @@ export function createTasksDungeon(deps) {
           dayOfWeek === 3 ||
           dayOfWeek === 4
         ) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "dungeon_selecthero",
             { battleTeam: mjbattleTeam },
@@ -292,7 +295,7 @@ export function createTasksDungeon(deps) {
         await ensureConnection(tokenId);
 
         // 1. 获取角色信息以获得商店数据
-        const roleInfo = await tokenStore.sendMessageWithPromise(
+        const roleInfo = await sendCommand(
           tokenId,
           "role_getroleinfo",
           {},
@@ -351,7 +354,7 @@ export function createTasksDungeon(deps) {
           }
 
           try {
-            const response = await tokenStore.sendMessageWithPromise(
+            const response = await sendCommand(
               tokenId,
               "dungeon_buymerchant",
               {

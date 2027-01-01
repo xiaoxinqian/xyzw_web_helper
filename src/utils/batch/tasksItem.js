@@ -1,5 +1,6 @@
 import { HERO_DICT } from "@/utils/HeroList";
 import { PEACH_TASKS } from "@/utils/PeachTaskIds";
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 
 /**
  * 开箱、钓鱼、招募类任务
@@ -29,6 +30,8 @@ export function createTasksItem(deps) {
     helperSettings,
     delayConfig,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   const boxNames = {
     2001: "木质宝箱",
@@ -104,7 +107,7 @@ export function createTasksItem(deps) {
 
         let role = null;
         try {
-          const roleInfo = await tokenStore.sendMessageWithPromise(
+          const roleInfo = await sendCommand(
             tokenId,
             "role_getroleinfo",
             {},
@@ -137,7 +140,7 @@ export function createTasksItem(deps) {
           }
 
           try {
-            const res = await tokenStore.sendMessageWithPromise(
+            const res = await sendCommand(
               tokenId,
               "system_claimcdkreward",
               { key: code, platformType },
@@ -235,7 +238,7 @@ export function createTasksItem(deps) {
             if (shouldStop.value) break;
 
             try {
-              const res = await tokenStore.sendMessageWithPromise(
+              const res = await sendCommand(
                 tokenId,
                 "hero_heroupgradestar",
                 { heroId },
@@ -326,7 +329,7 @@ export function createTasksItem(deps) {
             if (shouldStop.value) break;
 
             try {
-              const res = await tokenStore.sendMessageWithPromise(
+              const res = await sendCommand(
                 tokenId,
                 "book_upgrade",
                 { heroId },
@@ -412,7 +415,7 @@ export function createTasksItem(deps) {
         for (let i = 1; i <= 10; i++) {
           if (shouldStop.value) break;
           try {
-            const res = await tokenStore.sendMessageWithPromise(
+            const res = await sendCommand(
               tokenId,
               "book_claimpointreward",
               {},
@@ -494,7 +497,7 @@ export function createTasksItem(deps) {
 
         await ensureConnection(tokenId);
 
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "item_batchclaimboxpointreward",
           {},
@@ -567,7 +570,7 @@ export function createTasksItem(deps) {
 
         await ensureConnection(tokenId);
 
-        const res = await tokenStore.sendMessageWithPromise(
+        const res = await sendCommand(
           tokenId,
           "legion_getpayloadtask",
           {},
@@ -601,7 +604,7 @@ export function createTasksItem(deps) {
             if (shouldStop.value) break;
             // status not reliable or not present, try claim all
             try {
-              const claimRes = await tokenStore.sendMessageWithPromise(
+              const claimRes = await sendCommand(
                 tokenId,
                 "legion_claimpayloadtask",
                 { taskId: task.id },
@@ -624,7 +627,7 @@ export function createTasksItem(deps) {
 
           // Check and claim point rewards (Moved out of loop to ensure execution)
           try {
-            const progressMapres = await tokenStore.sendMessageWithPromise(
+            const progressMapres = await sendCommand(
               tokenId,
               "legion_getpayloadtask",
               {},
@@ -647,7 +650,7 @@ export function createTasksItem(deps) {
                 taskGroupprogressMap < 25
               ) {
                 try {
-                  await tokenStore.sendMessageWithPromise(
+                  await sendCommand(
                     tokenId,
                     "legion_claimpayloadtaskprogress",
                     { taskGroup: 1 },
@@ -674,7 +677,7 @@ export function createTasksItem(deps) {
                 selfPointprogressMap < 25
               ) {
                 try {
-                  await tokenStore.sendMessageWithPromise(
+                  await sendCommand(
                     tokenId,
                     "legion_claimpayloadtaskprogress",
                     { taskGroup: 2 },
@@ -780,7 +783,7 @@ export function createTasksItem(deps) {
         await ensureConnection(tokenId);
 
         // 获取最新角色信息
-        const roleInfoRes = await tokenStore.sendMessageWithPromise(
+        const roleInfoRes = await sendCommand(
           tokenId,
           "role_getroleinfo",
           {},
@@ -858,7 +861,7 @@ export function createTasksItem(deps) {
           const sweepCnt = Math.min(remainingTickets, 20);
 
           try {
-            const res = await tokenStore.sendMessageWithPromise(
+            const res = await sendCommand(
               tokenId,
               "genie_sweep",
               {
@@ -969,7 +972,7 @@ export function createTasksItem(deps) {
         await ensureConnection(tokenId);
 
         for (let i = 0; i < batches && !shouldStop.value; i++) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "item_openbox",
             { itemId: boxType, number: 10 },
@@ -984,7 +987,7 @@ export function createTasksItem(deps) {
         }
 
         if (remainder > 0 && !shouldStop.value) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "item_openbox",
             { itemId: boxType, number: remainder },
@@ -996,7 +999,7 @@ export function createTasksItem(deps) {
             type: "info",
           });
         }
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "item_batchclaimboxpointreward",
         );
@@ -1113,7 +1116,7 @@ export function createTasksItem(deps) {
         const remainder = availableCount % 10;
 
         for (let i = 0; i < batches && !shouldStop.value; i++) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "artifact_lottery",
             { type: fishType, lotteryNumber: 10, newFree: true },
@@ -1128,7 +1131,7 @@ export function createTasksItem(deps) {
           // 每5轮（50次）后，重新校验鱼竿数量
           if ((i + 1) % 5 === 0 && i < batches - 1) {
             try {
-              const roleRes = await tokenStore.sendMessageWithPromise(
+              const roleRes = await sendCommand(
                 tokenId,
                 "role_getroleinfo",
                 {},
@@ -1163,7 +1166,7 @@ export function createTasksItem(deps) {
         }
 
         if (remainder > 0 && !shouldStop.value) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "artifact_lottery",
             { type: fishType, lotteryNumber: remainder, newFree: true },
@@ -1177,7 +1180,7 @@ export function createTasksItem(deps) {
         }
         // 自动领取鱼竿累计奖励
         try {
-          const roleRes = await tokenStore.sendMessageWithPromise(
+          const roleRes = await sendCommand(
             tokenId,
             "role_getroleinfo",
             {},
@@ -1197,7 +1200,7 @@ export function createTasksItem(deps) {
 
               for (let k = 0; k < exchangeCount && !shouldStop.value; k++) {
                 try {
-                  await tokenStore.sendMessageWithPromise(
+                  await sendCommand(
                     tokenId,
                     "artifact_exchange",
                     {},
@@ -1302,7 +1305,7 @@ export function createTasksItem(deps) {
         await ensureConnection(tokenId);
 
         for (let i = 0; i < batches && !shouldStop.value; i++) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "hero_recruit",
             { recruitType: 1, recruitNumber: 10 },
@@ -1317,7 +1320,7 @@ export function createTasksItem(deps) {
         }
 
         if (remainder > 0 && !shouldStop.value) {
-          await tokenStore.sendMessageWithPromise(
+          await sendCommand(
             tokenId,
             "hero_recruit",
             { recruitType: 1, recruitNumber: remainder },
@@ -1404,7 +1407,7 @@ export function createTasksItem(deps) {
 
         await ensureConnection(tokenId);
 
-        const roleInfoRes = await tokenStore.sendMessageWithPromise(
+        const roleInfoRes = await sendCommand(
           tokenId,
           "role_getroleinfo",
           {},
@@ -1571,7 +1574,7 @@ export function createTasksItem(deps) {
           });
 
           for (let i = 0; i < batches && !shouldStop.value; i++) {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "item_openbox",
               { itemId: box.id, number: 10 },
@@ -1586,7 +1589,7 @@ export function createTasksItem(deps) {
           }
 
           if (remainder > 0 && !shouldStop.value) {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "item_openbox",
               { itemId: box.id, number: remainder },

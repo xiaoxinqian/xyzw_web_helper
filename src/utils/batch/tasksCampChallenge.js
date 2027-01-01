@@ -8,6 +8,7 @@
  * @param {object} deps - 依赖项
  * @returns {object} 任务函数集合
  */
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 export function createTasksCampChallenge(deps) {
   const {
     selectedTokens,
@@ -23,6 +24,8 @@ export function createTasksCampChallenge(deps) {
     currentRunningTokenId,
     loadSettings,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 一键营地挑战
@@ -51,13 +54,13 @@ export function createTasksCampChallenge(deps) {
 
         // 1. 获取我方阵容配置（参考 QuenchAnalysisCard.refreshHeroes）
         const [presetTeamResult, roleInfoResult] = await Promise.all([
-          tokenStore.sendMessageWithPromise(
+          sendCommand(
             tokenId,
             "presetteam_getinfo",
             {},
             5000,
           ),
-          tokenStore.sendMessageWithPromise(
+          sendCommand(
             tokenId,
             "role_getroleinfo",
             {},
@@ -102,7 +105,7 @@ export function createTasksCampChallenge(deps) {
         });
 
         // 2. 获取营地信息和挑战目标
-        const res = await tokenStore.sendMessageWithPromise(
+        const res = await sendCommand(
           tokenId,
           "club_getinfo",
           {},
@@ -204,7 +207,7 @@ export function createTasksCampChallenge(deps) {
 
           try {
             // 获取目标阵容
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "club_gettargetteam",
               { targetId: defender.roleId },
@@ -212,7 +215,7 @@ export function createTasksCampChallenge(deps) {
             );
 
             // 发起挑战
-            const attackRes = await tokenStore.sendMessageWithPromise(
+            const attackRes = await sendCommand(
               tokenId,
               "club_attack",
               {
@@ -317,13 +320,13 @@ export function createTasksCampChallenge(deps) {
 
           // 获取我方阵容配置
           const [presetTeamResult, roleInfoResult] = await Promise.all([
-            tokenStore.sendMessageWithPromise(
+            sendCommand(
               tokenId,
               "presetteam_getinfo",
               {},
               5000,
             ),
-            tokenStore.sendMessageWithPromise(
+            sendCommand(
               tokenId,
               "role_getroleinfo",
               {},
@@ -368,7 +371,7 @@ export function createTasksCampChallenge(deps) {
           });
 
           // 挑战宠物
-          const attackRes = await tokenStore.sendMessageWithPromise(
+          const attackRes = await sendCommand(
             tokenId,
             "club_attackmonster",
             {
@@ -448,7 +451,7 @@ export function createTasksCampChallenge(deps) {
         await ensureConnection(tokenId);
         if (shouldStop.value) return;
 
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "club_getinfo",
           {},
@@ -459,7 +462,7 @@ export function createTasksCampChallenge(deps) {
         for (const confId of [1, 2, 3, 4]) {
           if (shouldStop.value) break;
           try {
-            await tokenStore.sendMessageWithPromise(
+            await sendCommand(
               tokenId,
               "club_taskclaim",
               { confId },

@@ -8,6 +8,7 @@
  * @param {object} deps - 依赖项
  * @returns {object} 任务函数集合
  */
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 export function createTasksBottle(deps) {
   const {
     selectedTokens,
@@ -24,6 +25,8 @@ export function createTasksBottle(deps) {
     message,
     currentRunningTokenId,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 重置罐子
@@ -60,7 +63,7 @@ export function createTasksBottle(deps) {
           message: `${token.name} 停止计时...`,
           type: "info",
         });
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "bottlehelper_stop",
           {},
@@ -74,7 +77,7 @@ export function createTasksBottle(deps) {
           message: `${token.name} 开始计时...`,
           type: "info",
         });
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "bottlehelper_start",
           {},
@@ -137,7 +140,7 @@ export function createTasksBottle(deps) {
         });
         await ensureConnection(tokenId);
         if (shouldStop.value) return;
-        await tokenStore.sendMessageWithPromise(
+        await sendCommand(
           tokenId,
           "bottlehelper_claim",
           {},

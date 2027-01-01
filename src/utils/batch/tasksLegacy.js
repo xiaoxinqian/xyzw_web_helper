@@ -2,6 +2,7 @@
  * 功法类任务
  * 包含: batchLegacyClaim, batchLegacyGiftSendEnhanced
  */
+import { sendWithRateLimitRetry } from "@/utils/rateLimitRetry";
 import { legacyGiftSendCount } from "./legacyGiftLimit.js";
 
 /**
@@ -31,6 +32,8 @@ export function createTasksLegacy(deps) {
     giftAll,
     delayConfig,
   } = deps;
+  const sendCommand = (tokenId, cmd, params = {}, timeout = 5000) =>
+    sendWithRateLimitRetry({ tokenStore, tokenId, cmd, params, timeout });
 
   /**
    * 批量领取功法残卷
@@ -57,7 +60,7 @@ export function createTasksLegacy(deps) {
         });
         await ensureConnection(tokenId);
 
-        const LegacyClaimHangUpResp = await tokenStore.sendMessageWithPromise(
+        const LegacyClaimHangUpResp = await sendCommand(
           tokenId,
           "legacy_claimhangup",
           {},
@@ -194,7 +197,7 @@ export function createTasksLegacy(deps) {
               totalFailed++;
               break;
             }
-            const rankroleinfo = await tokenStore.sendMessageWithPromise(
+            const rankroleinfo = await sendCommand(
               tokenId,
               "rank_getroleinfo",
               {
@@ -262,7 +265,7 @@ export function createTasksLegacy(deps) {
             type: "info",
           });
 
-          const commitPasswordResp = await tokenStore.sendMessageWithPromise(
+          const commitPasswordResp = await sendCommand(
             tokenId,
             "role_commitpassword",
             {
@@ -297,7 +300,7 @@ export function createTasksLegacy(deps) {
             type: "info",
           });
 
-          const legacySendGiftResp = await tokenStore.sendMessageWithPromise(
+          const legacySendGiftResp = await sendCommand(
             tokenId,
             "legacy_sendgift",
             {
