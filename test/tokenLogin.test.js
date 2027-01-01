@@ -3,6 +3,11 @@ import test from "node:test";
 import { computed, ref } from "vue";
 import { prepareBinToken, saveBinToken } from "../src/utils/binTokenImport.js";
 import {
+  isAmbiguousSendError,
+  isRateLimitError,
+  isReadOnlyCommand,
+} from "../src/utils/rateLimitRetry.js";
+import {
   getAuthUserData,
   getTokenErrorMessage,
 } from "../src/utils/tokenLogin.js";
@@ -35,6 +40,44 @@ test("login failures distinguish expiry, invalid credentials, transport and thro
   assert.equal(
     getTokenErrorMessage("上座塔的奖励未领取", 1500040),
     "上座塔的奖励未领取（错误码：1500040）",
+  );
+});
+
+test("maintenance login failures explain the announced reopen time in Beijing time", () => {
+  const announced = getTokenErrorMessage(
+    new Error(
+      "BIN 登录认证失败：服务器正在停机维护中,预计2027-01-01 07:00:00开服",
+    ),
+  );
+  assert.match(announced, /停机维护/);
+  assert.match(announced, /2027-01-01 07:00:00/);
+  assert.match(announced, /开服/);
+  assert.match(
+    getTokenErrorMessage(new Error("服务器正在停机维护中")),
+    /停机维护中，请稍后再试/,
+  );
+  const fromAnnouncement = getTokenErrorMessage({
+    rawMessage: "服务器正在停机维护中",
+    announcement: "公告：预计 2027-01-02 08:30 开服，请耐心等待",
+  });
+  assert.match(fromAnnouncement, /2027-01-02 08:30:00/);
+  assert.match(
+    getTokenErrorMessage("服务器维护中", 500),
+    /停机维护中.*错误码：500/,
+  );
+  assert.throws(
+    () =>
+      getAuthUserData({
+        code: 200760,
+        error: "认证失败",
+        announcement: "服务器正在停机维护中，预计2027-01-03 09:00开服",
+      }),
+    (error) => {
+      assert.match(error.message, /停机维护/);
+      assert.match(error.message, /2027-01-03 09:00:00/);
+      assert.match(error.message, /错误码：200760/);
+      return true;
+    },
   );
 });
 
@@ -216,7 +259,23 @@ async function createStore() {
       "@/utils/randomSeed": { generateRandomSeed: () => 1 },
       "@/utils/rateLimitRetry": {
         DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS: [1000, 2000, 4000],
+        READ_ONLY_TIMEOUT_MAX_RETRIES: 2,
+        isAmbiguousSendError,
+        isRateLimitError,
+        isReadOnlyCommand,
         retryOnRateLimit: async (task) => task(),
+      },
+      "@/utils/commandThrottle": {
+        accountCommandIntervals: {
+          wait: async () => {},
+          onSuccess: () => 500,
+          onRateLimit: () => 500,
+          getInterval: () => 500,
+        },
+        globalCommandThrottle: {
+          wait: async () => {},
+          penalize: () => {},
+        },
       },
       "@/utils/token": { setAuthUserRateLimiterCallback() {} },
       "@/utils/tokenLogin": { getTokenErrorMessage },

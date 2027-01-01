@@ -6,11 +6,17 @@ import { computed, ref } from "vue";
 import useIndexedDB from "@/hooks/useIndexedDB";
 import router from "@/router";
 import { g_utils } from "@/utils/bonProtocol";
-
+import {
+  accountCommandIntervals,
+  globalCommandThrottle,
+} from "@/utils/commandThrottle";
 import { gameLogger, tokenLogger, wsLogger } from "@/utils/logger";
 import { generateRandomSeed } from "@/utils/randomSeed";
 import {
   DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
+  isAmbiguousSendError,
+  isRateLimitError,
+  READ_ONLY_TIMEOUT_MAX_RETRIES,
   retryOnRateLimit,
 } from "@/utils/rateLimitRetry";
 import {
@@ -1167,18 +1173,38 @@ export const useTokenStore = defineStore("tokens", () => {
       );
     }
 
+    const sendOnce = async () => {
+      await accountCommandIntervals.wait(tokenId);
+      await globalCommandThrottle.wait();
+      try {
+        const response = await client.sendWithPromise(cmd, params, timeout);
+        accountCommandIntervals.onSuccess(tokenId);
+        return response;
+      } catch (error) {
+        if (isRateLimitError(error)) {
+          const intervalMs = accountCommandIntervals.onRateLimit(tokenId);
+          globalCommandThrottle.penalize(intervalMs);
+        }
+        throw error;
+      }
+    };
+
     try {
-      const result = await retryOnRateLimit(
-        () => client.sendWithPromise(cmd, params, timeout),
-        {
-          delays: DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
-          onRetry: ({ attempt, delayMs, error }) => {
-            wsLogger.warn(
-              `⏳ [限流] ${cmd} 服务器返回限流错误，等待 ${delayMs}ms 后重试 (${attempt}/${DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS.length}) [${tokenId}]: ${(error as Error)?.message || String(error)}`,
-            );
-          },
+      const result = await retryOnRateLimit(sendOnce, {
+        cmd,
+        delays: DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
+        onRetry: ({ attempt, delayMs, error }) => {
+          globalCommandThrottle.penalize(delayMs);
+          wsLogger.warn(
+            `⏳ [限流] ${cmd} 服务器返回限流错误，等待 ${delayMs}ms 后重试 (${attempt}/${DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS.length})，当前命令间隔 ${accountCommandIntervals.getInterval(tokenId)}ms [${tokenId}]: ${(error as Error)?.message || String(error)}`,
+          );
         },
-      );
+        onReadOnlyRetry: ({ attempt, delayMs, error }) => {
+          wsLogger.warn(
+            `🔁 [只读重试] ${cmd} 回包未确认（${(error as Error)?.message || String(error)}），等待 ${delayMs}ms 后第 ${attempt}/${READ_ONLY_TIMEOUT_MAX_RETRIES} 次重试 [${tokenId}]`,
+          );
+        },
+      });
 
       // 特殊日志：fight_starttower 响应
       if (cmd === "fight_starttower") {
@@ -1227,8 +1253,8 @@ export const useTokenStore = defineStore("tokens", () => {
     } catch (error) {
       gameLogger.error(`获取角色信息失败 [${tokenId}]:`, error.message);
 
-      // 重试机制：最多重试2次，每次间隔1秒
-      if (retryCount < 2) {
+      // 重试机制：最多重试2次，每次间隔1秒；只读查询的超时已由中心重试处理
+      if (retryCount < 2 && !isAmbiguousSendError(error)) {
         gameLogger.info(
           `正在重试获取角色信息 [${tokenId}]，重试次数: ${retryCount + 1}`,
         );

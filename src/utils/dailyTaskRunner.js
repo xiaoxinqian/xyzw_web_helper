@@ -18,6 +18,88 @@ const taskLabels = {
   13: "竞技场战斗",
   14: "收获盐罐",
 };
+const WOODEN_BOX_ITEM_ID = 2001;
+const WOODEN_BOX_BATCH = 10;
+// tokenId:dayKey -> 当天因 400122 回读未变化而停止尝试开箱
+const openBoxDeniedDays = new Map();
+
+const beijingDayKey = (ms) => {
+  const value = Number(ms);
+  if (!Number.isFinite(value)) return "unknown";
+  return new Date(value + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+const numericItemQuantity = (value) => {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (value && typeof value === "object") {
+    for (const key of ["quantity", "count", "num", "number", "value"]) {
+      const parsed = numericItemQuantity(value[key]);
+      if (parsed !== null) return parsed;
+    }
+  }
+  return null;
+};
+
+const woodenBoxStock = (role) => {
+  const items = role?.items;
+  if (Array.isArray(items)) {
+    const item = items.find(
+      (entry) => Number(entry?.itemId ?? entry?.id) === WOODEN_BOX_ITEM_ID,
+    );
+    return numericItemQuantity(item);
+  }
+  if (items && typeof items === "object") {
+    const item = items[WOODEN_BOX_ITEM_ID] ?? items[String(WOODEN_BOX_ITEM_ID)];
+    return item === undefined ? null : numericItemQuantity(item);
+  }
+  return null;
+};
+
+const openBoxProgress = (role) => {
+  const complete = role?.dailyTask?.complete;
+  if (!complete || typeof complete !== "object") return null;
+  const raw = complete[7] ?? complete["7"];
+  return raw === undefined ? null : numericItemQuantity(raw);
+};
+
+const openBoxState = (role) => ({
+  stock: woodenBoxStock(role),
+  progress: openBoxProgress(role),
+});
+
+const isOpenBoxCountRejected = (error) => {
+  const text = String(error?.message || error || "");
+  return /400122|宝箱数量不符合要求/.test(text);
+};
+
+const sameOpenBoxState = (before, after) => {
+  const stockSame =
+    before.stock !== null && after.stock !== null
+      ? before.stock === after.stock
+      : null;
+  const progressSame =
+    before.progress !== null && after.progress !== null
+      ? before.progress === after.progress
+      : null;
+  if (stockSame === false || progressSame === false) return false;
+  if (stockSame === true && progressSame === true) return true;
+  return null;
+};
+
+const openBoxApplied = (before, after, expectedCount) => {
+  if (after.stock !== null && before.stock !== null) {
+    return before.stock - after.stock >= expectedCount;
+  }
+  return after.progress !== null && before.progress !== null
+    ? after.progress > before.progress
+    : false;
+};
 // 辅助函数
 const pickArenaTargetId = (targets) => {
   if (!targets) return null;
@@ -129,6 +211,81 @@ export class DailyTaskRunner {
         );
       }
       throw error;
+    }
+  }
+
+  /**
+   * Open wooden boxes with a server-state check after a 400122 rejection.
+   * If neither stock nor daily task progress changed, stop trying this account
+   * for the rest of the Beijing day; if either changed, treat the open as applied.
+   * @param {string} tokenId Account identity.
+   * @returns {Promise<boolean>} true when the open was applied or acknowledged.
+   */
+  async openWoodenBoxes(tokenId) {
+    const dayKey =
+      Number.isFinite(this.taskDay) && this.taskDay > 0
+        ? String(this.taskDay)
+        : beijingDayKey(Date.now());
+    const denyKey = `${tokenId}:${dayKey}`;
+    if (openBoxDeniedDays.has(denyKey)) {
+      throw new Error(
+        "服务器错误: 400122 - 今日已因回读库存与进度未变化停止尝试开箱",
+      );
+    }
+
+    const before = openBoxState(await this.refreshServerRole(tokenId));
+    if (before.stock !== null && before.stock < WOODEN_BOX_BATCH) {
+      throw new Error(
+        `服务器错误: 400122 - 木质宝箱库存不足（当前 ${before.stock} 个，需要 ${WOODEN_BOX_BATCH} 个），跳过开箱`,
+      );
+    }
+    this.log(
+      before.stock === null
+        ? "未能读取木质宝箱库存，仍尝试开箱并在被拒后回读确认"
+        : `开箱前核对：木质宝箱库存 ${before.stock} 个，今日开箱进度 ${before.progress ?? "未知"}`,
+      before.stock === null ? "warning" : "info",
+    );
+
+    try {
+      await this.executeGameCommand(
+        tokenId,
+        "item_openbox",
+        { itemId: WOODEN_BOX_ITEM_ID, number: WOODEN_BOX_BATCH },
+        "开启木质宝箱10个",
+      );
+      const after = openBoxState(await this.refreshServerRole(tokenId));
+      if (openBoxApplied(before, after, WOODEN_BOX_BATCH)) {
+        this.log(
+          `开启木质宝箱10个：回读确认已生效（库存 ${before.stock ?? "未知"}→${after.stock ?? "未知"}，进度 ${before.progress ?? "未知"}→${after.progress ?? "未知"}）`,
+          "success",
+        );
+      } else {
+        this.log(
+          `开启木质宝箱10个：回读暂未确认生效（库存 ${before.stock ?? "未知"}→${after.stock ?? "未知"}，进度 ${before.progress ?? "未知"}→${after.progress ?? "未知"}）`,
+          "warning",
+        );
+      }
+      return true;
+    } catch (error) {
+      if (!isOpenBoxCountRejected(error)) throw error;
+      const afterReject = openBoxState(await this.refreshServerRole(tokenId));
+      const unchanged = sameOpenBoxState(before, afterReject);
+      if (unchanged === false) {
+        this.log(
+          `游戏返回 400122，但回读库存或进度已变化，视为本次开箱生效（库存 ${before.stock ?? "未知"}→${afterReject.stock ?? "未知"}，进度 ${before.progress ?? "未知"}→${afterReject.progress ?? "未知"}）`,
+          "success",
+        );
+        return true;
+      }
+      if (unchanged === true) {
+        openBoxDeniedDays.set(denyKey, true);
+        throw new Error(
+          "服务器错误: 400122 - 回读库存与进度未变化，今天不再尝试开箱",
+        );
+      }
+      throw new Error(
+        "服务器错误: 400122 - 回读状态无法确认，未标记今日停止尝试",
+      );
     }
   }
 
@@ -506,13 +663,7 @@ export class DailyTaskRunner {
       taskList.push({
         name: "开启木质宝箱",
         condition: 7,
-        execute: () =>
-          this.executeGameCommand(
-            tokenId,
-            "item_openbox",
-            { itemId: 2001, number: 10 },
-            "开启木质宝箱10个",
-          ),
+        execute: () => this.openWoodenBoxes(tokenId),
       });
     }
 

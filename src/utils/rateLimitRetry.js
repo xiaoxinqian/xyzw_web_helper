@@ -22,6 +22,19 @@ export const DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS = Object.freeze([
 export const BATCH_RATE_LIMIT_RETRY_DELAYS_MS = Object.freeze([
   2000, 4000, 8000,
 ]);
+/** 只读查询遇到超时/回包未确认时的最大重试次数 */
+export const READ_ONLY_TIMEOUT_MAX_RETRIES = 2;
+/** 只读查询超时重试前的等待（毫秒），对应第 1/2 次重试 */
+export const READ_ONLY_TIMEOUT_RETRY_DELAYS_MS = Object.freeze([1000, 2000]);
+const READ_ONLY_COMMANDS = new Set([
+  "store_goodslist",
+  "legion_storegoodslist",
+  "collection_goodslist",
+]);
+const READ_ONLY_COMMAND_PATTERN =
+  /(?:^|_)(?:get|list|info|rank|state|details|record|goodslist)/i;
+const AMBIGUOUS_SEND_PATTERN =
+  /请求超时|连接已关闭|连接在建立前已关闭|未连接|socket|ECONN|EPIPE|closed|timed out|timeout/i;
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * 读取错误对象上的数值型业务码。
@@ -108,6 +121,37 @@ export function isRateLimitError(error) {
   );
 }
 /**
+ * 判断命令是否为只读查询（可安全重试超时/回包未确认）。
+ * 写操作（招募、开箱、购买、战斗等）必须返回 false。
+ * @param {unknown} cmd 协议命令
+ * @returns {boolean} 只读查询命令返回 true
+ */
+export function isReadOnlyCommand(cmd) {
+  if (typeof cmd !== "string" || !cmd.trim()) return false;
+  const normalized = cmd.trim();
+  if (READ_ONLY_COMMANDS.has(normalized)) return true;
+  return READ_ONLY_COMMAND_PATTERN.test(normalized);
+}
+/**
+ * 判断错误是否为无法确认服务器是否已处理的结果（超时、断线等）。
+ * 这类错误只允许对只读查询重试。
+ * @param {unknown} error 捕获到的异常
+ * @returns {boolean} 无法确认发送结果时返回 true
+ */
+export function isAmbiguousSendError(error) {
+  if (error === null || error === undefined) return false;
+  if (isRateLimitError(error)) return false;
+  if (typeof error === "object") {
+    const code = /** @type {Record<string, unknown>} */ (error).code;
+    if (typeof code === "string" && AMBIGUOUS_SEND_PATTERN.test(code)) {
+      return true;
+    }
+  }
+  return collectErrorTexts(error).some((text) =>
+    AMBIGUOUS_SEND_PATTERN.test(text),
+  );
+}
+/**
  * 计算第 attempt 次重试（从 0 开始）的等待时间。
  * @param {number} attempt 已失败次数，从 0 开始
  * @param {readonly number[]} delays 等待时间表
@@ -128,7 +172,8 @@ export function getRateLimitRetryDelay(
   return Number.isFinite(delay) && delay > 0 ? delay : 0;
 }
 /**
- * 仅对明确的服务器限流错误等待后重试；其他错误立即抛出。
+ * 仅对明确的服务器限流错误等待后重试；只读查询遇到超时/回包未确认时
+ * 额外最多重试 2 次；其他错误（尤其写命令的超时）立即抛出。
  * @template T
  * @param {() => Promise<T>} task 实际发送函数
  * @param {object} [options] 重试选项
@@ -136,6 +181,10 @@ export function getRateLimitRetryDelay(
  * @param {readonly number[]} [options.delays] 每次重试前的等待毫秒数
  * @param {(ms: number) => Promise<void>} [options.sleepFn] 可注入的等待函数
  * @param {(info: { attempt: number, delayMs: number, error: unknown }) => void} [options.onRetry] 重试回调
+ * @param {string} [options.cmd] 协议命令，提供后才启用只读查询超时重试
+ * @param {number} [options.maxReadOnlyRetries] 只读查询超时最大重试次数
+ * @param {readonly number[]} [options.readOnlyDelays] 只读查询超时重试等待时间表
+ * @param {(info: { attempt: number, delayMs: number, error: unknown }) => void} [options.onReadOnlyRetry] 只读查询超时重试回调
  * @returns {Promise<T>} 任务结果
  */
 export async function retryOnRateLimit(
@@ -145,23 +194,47 @@ export async function retryOnRateLimit(
     delays = DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
     sleepFn = defaultSleep,
     onRetry,
+    cmd,
+    maxReadOnlyRetries = READ_ONLY_TIMEOUT_MAX_RETRIES,
+    readOnlyDelays = READ_ONLY_TIMEOUT_RETRY_DELAYS_MS,
+    onReadOnlyRetry,
   } = {},
 ) {
   const retryLimit = Math.max(0, Math.trunc(Number(maxRetries) || 0));
+  const readOnlyRetryLimit =
+    cmd && isReadOnlyCommand(cmd)
+      ? Math.max(0, Math.trunc(Number(maxReadOnlyRetries) || 0))
+      : 0;
   let attempt = 0;
+  let readOnlyAttempt = 0;
   for (;;) {
     try {
       return await task();
     } catch (error) {
-      if (attempt >= retryLimit || !isRateLimitError(error)) {
-        throw error;
+      if (isRateLimitError(error)) {
+        if (attempt >= retryLimit) throw error;
+        const delayMs = getRateLimitRetryDelay(attempt, delays);
+        attempt += 1;
+        onRetry?.({ attempt, delayMs, error });
+        if (delayMs > 0) {
+          await sleepFn(delayMs);
+        }
+        continue;
       }
-      const delayMs = getRateLimitRetryDelay(attempt, delays);
-      attempt += 1;
-      onRetry?.({ attempt, delayMs, error });
-      if (delayMs > 0) {
-        await sleepFn(delayMs);
+      if (
+        readOnlyRetryLimit > 0 &&
+        isAmbiguousSendError(error) &&
+        readOnlyAttempt < readOnlyRetryLimit
+      ) {
+        const delayMs = getRateLimitRetryDelay(readOnlyAttempt, readOnlyDelays);
+        readOnlyAttempt += 1;
+        onReadOnlyRetry?.({ attempt: readOnlyAttempt, delayMs, error });
+        if (delayMs > 0) {
+          await sleepFn(delayMs);
+        }
+        continue;
       }
+      throw error;
     }
   }
 }

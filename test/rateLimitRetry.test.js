@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   DEFAULT_RATE_LIMIT_RETRY_DELAYS_MS,
+  isAmbiguousSendError,
   isRateLimitError,
+  isReadOnlyCommand,
+  READ_ONLY_TIMEOUT_MAX_RETRIES,
+  READ_ONLY_TIMEOUT_RETRY_DELAYS_MS,
   retryOnRateLimit,
   sendWithRateLimitRetry,
 } from "../src/utils/rateLimitRetry.js";
@@ -130,6 +134,156 @@ test("retryOnRateLimit throws the rate-limit error after retries are exhausted",
   );
   assert.equal(calls, 4);
   assert.deepEqual(sleeps, [1000, 2000, 4000]);
+});
+
+test("isReadOnlyCommand allows queries and rejects write commands", () => {
+  for (const cmd of [
+    "role_getroleinfo",
+    "store_goodslist",
+    "legion_storegoodslist",
+    "collection_goodslist",
+    "presetteam_getinfo",
+    "arena_getareatarget",
+  ]) {
+    assert.equal(isReadOnlyCommand(cmd), true, cmd);
+  }
+  for (const cmd of [
+    "hero_recruit",
+    "item_openbox",
+    "store_purchase",
+    "fight_startareaarena",
+    "fight_startboss",
+    "system_claimhangupreward",
+    "task_claimdailypoint",
+  ]) {
+    assert.equal(isReadOnlyCommand(cmd), false, cmd);
+  }
+  assert.equal(isReadOnlyCommand(""), false);
+  assert.equal(isReadOnlyCommand(null), false);
+});
+
+test("isAmbiguousSendError recognizes timeout and disconnect results", () => {
+  for (const message of [
+    "请求超时: role_getroleinfo (15000ms)",
+    "WebSocket 连接已关闭",
+    "WebSocket 连接在建立前已关闭",
+    "WebSocket未连接 [token-1]",
+    "socket hang up",
+    "request timed out",
+  ]) {
+    assert.equal(isAmbiguousSendError(new Error(message)), true, message);
+  }
+  assert.equal(isAmbiguousSendError({ code: "ECONNRESET" }), true);
+  assert.equal(
+    isAmbiguousSendError(new Error("服务器错误: 400122 - 宝箱数量不符合要求")),
+    false,
+  );
+  assert.equal(
+    isAmbiguousSendError(new Error("服务器错误: 400312 - 操作过快")),
+    false,
+  );
+});
+
+test("retryOnRateLimit retries read-only timeouts twice with backoff", async () => {
+  const sleeps = [];
+  const retries = [];
+  let calls = 0;
+  await assert.rejects(
+    retryOnRateLimit(
+      async () => {
+        calls += 1;
+        throw new Error("请求超时: role_getroleinfo (15000ms)");
+      },
+      {
+        cmd: "role_getroleinfo",
+        sleepFn: async (ms) => {
+          sleeps.push(ms);
+        },
+        onReadOnlyRetry: (info) => retries.push(info),
+      },
+    ),
+    /请求超时/,
+  );
+  assert.equal(READ_ONLY_TIMEOUT_MAX_RETRIES, 2);
+  assert.deepEqual(READ_ONLY_TIMEOUT_RETRY_DELAYS_MS, [1000, 2000]);
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [1000, 2000]);
+  assert.deepEqual(
+    retries.map((info) => info.attempt),
+    [1, 2],
+  );
+});
+
+test("retryOnRateLimit succeeds when a read-only query recovers after a timeout", async () => {
+  const sleeps = [];
+  let calls = 0;
+  const result = await retryOnRateLimit(
+    async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("请求超时: store_goodslist (5000ms)");
+      return { goods: [] };
+    },
+    {
+      cmd: "store_goodslist",
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+      },
+    },
+  );
+  assert.deepEqual(result, { goods: [] });
+  assert.equal(calls, 2);
+  assert.deepEqual(sleeps, [1000]);
+});
+
+test("retryOnRateLimit never retries write-command timeouts", async () => {
+  for (const cmd of [
+    "hero_recruit",
+    "item_openbox",
+    "store_purchase",
+    "fight_startareaarena",
+  ]) {
+    const sleeps = [];
+    let calls = 0;
+    await assert.rejects(
+      retryOnRateLimit(
+        async () => {
+          calls += 1;
+          throw new Error("请求超时");
+        },
+        {
+          cmd,
+          sleepFn: async (ms) => {
+            sleeps.push(ms);
+          },
+        },
+      ),
+      /请求超时/,
+    );
+    assert.equal(calls, 1, cmd);
+    assert.deepEqual(sleeps, [], cmd);
+  }
+});
+
+test("retryOnRateLimit does not retry non-timeout business errors on read-only commands", async () => {
+  const sleeps = [];
+  let calls = 0;
+  await assert.rejects(
+    retryOnRateLimit(
+      async () => {
+        calls += 1;
+        throw new Error("服务器错误: 400010 - 物品数量不足");
+      },
+      {
+        cmd: "role_getroleinfo",
+        sleepFn: async (ms) => {
+          sleeps.push(ms);
+        },
+      },
+    ),
+    /400010/,
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(sleeps, []);
 });
 
 test("sendWithRateLimitRetry retries through tokenStore only on rate limits", async () => {

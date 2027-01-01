@@ -111,3 +111,32 @@ for (const [file, name] of [
     assert.deepEqual(errors, []);
   });
 }
+
+test("XyzwWebSocketClient maps the newly added server error codes to readable names", async () => {
+  const { client, timers } = await createClient(
+    "xyzwWebSocket.js",
+    "XyzwWebSocketClient",
+  );
+  const expected = [
+    [400122, "宝箱数量不符合要求"],
+    [400180, "钓鱼积分不足，暂无法兑换"],
+    [800040, "没有可领取的挂机奖励"],
+    [1100010, "本周限购奖励已领取"],
+    [2600030, "尚未到咸王梦境的开启时间"],
+    [4100020, "当前暂无可匹配的竞技场对手"],
+    [7900021, "换皮闯关当前不可开启"],
+    [12000050, "今日发车次数已达上限"],
+    [12000060, "不在发车时间内"],
+    [12400160, "请先开始功法残卷收集"],
+  ];
+  for (const [code, name] of expected) {
+    const pending = client.sendWithPromise("role_getroleinfo");
+    const rejected = assert.rejects(
+      pending,
+      new RegExp(`服务器错误: ${code} - ${name}`),
+    );
+    client._handlePromiseResponse({ resp: client.seq, code, hint: "" });
+    await rejected;
+  }
+  assert.equal(timers.size, 0);
+});

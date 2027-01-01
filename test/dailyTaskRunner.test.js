@@ -789,3 +789,57 @@ test("a removed daily task skips only its own action", async () => {
   );
   assert.equal(f.calls.filter((c) => c.cmd === "item_openbox").length, 1);
 });
+
+test("400122 with unchanged stock and progress stops box attempts for the rest of the day", async () => {
+  const f = fixture({ 7: 0 });
+  f.store.gameTokens = [{ id: "account-box-deny", name: "Box deny" }];
+  f.role.items = { 2001: { quantity: 20 } };
+  const send = f.store.sendMessageWithPromise;
+  let boxRequests = 0;
+  f.store.sendMessageWithPromise = async (...args) => {
+    if (args[1] === "item_openbox") {
+      boxRequests++;
+      assert.equal(args[2].itemId, 2001);
+      assert.equal(args[2].number, 10);
+      throw new Error("服务器错误: 400122 - 宝箱数量不符合要求");
+    }
+    return send(...args);
+  };
+
+  const first = await f.runner().run("account-box-deny", {}, settings);
+  assert.equal(boxRequests, 1);
+  assert.equal(first.failed, 1);
+  assert.equal(f.role.dailyTask.complete[7], 0);
+
+  const second = await f.runner().run("account-box-deny", {}, settings);
+  assert.equal(boxRequests, 1);
+  assert.equal(second.failed, 1);
+  assert.equal(second.remainingTasks, 1);
+});
+
+test("400122 with changed stock or progress is treated as applied", async () => {
+  const f = fixture({ 7: 0 });
+  f.store.gameTokens = [{ id: "account-box-applied", name: "Box applied" }];
+  f.role.items = { 2001: { quantity: 20 } };
+  const send = f.store.sendMessageWithPromise;
+  let boxRequests = 0;
+  f.store.sendMessageWithPromise = async (...args) => {
+    if (args[1] === "item_openbox") {
+      boxRequests++;
+      f.role.items[2001].quantity -= 10;
+      throw new Error("服务器错误: 400122 - 宝箱数量不符合要求");
+    }
+    return send(...args);
+  };
+
+  const result = await f.runner().run("account-box-applied", {}, settings);
+  assert.equal(boxRequests, 1);
+  assert.equal(f.role.items[2001].quantity, 10);
+  assert.equal(result.failed, 0);
+  assert.equal(
+    f.calls.filter(
+      (c) => c.cmd === "task_claimdailypoint" && c.params.taskId === 7,
+    ).length,
+    0,
+  );
+});
